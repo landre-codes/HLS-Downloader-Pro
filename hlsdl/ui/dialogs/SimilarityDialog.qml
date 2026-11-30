@@ -50,7 +50,7 @@ Dialog {
         showCloseButton: true
         closeText: dialog.strings.similar_close || ""
         resizable: true
-        minDialogWidth: 520
+        minDialogWidth: 680
         minDialogHeight: 420
         width: dialog.width
         height: dialog.height
