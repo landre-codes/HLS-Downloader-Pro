@@ -16,7 +16,7 @@ Dialog {
     parent: appRoot ? appRoot.contentItem : null
     modal: true
     width: 560
-    height: 380
+    height: 320
     x: appRoot ? (appRoot.width - width) / 2 : 0
     y: appRoot ? (appRoot.height - height) / 2 : 0
     padding: 0
@@ -61,31 +61,6 @@ Dialog {
             Label { text: dialog.strings.container_label; Layout.fillWidth: true; font.pixelSize: 14 }
             AppContainerCombo { Layout.alignment: Qt.AlignVCenter }
         }
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.maximumWidth: 620
-            Layout.alignment: Qt.AlignHCenter
-            spacing: 12
-            visible: bridge.formatMode !== "audio_only"
-            Label { text: dialog.strings.codec_label; Layout.fillWidth: true; font.pixelSize: 14 }
-            AppCodecCombo {
-                strings: dialog.strings
-                Layout.alignment: Qt.AlignVCenter
-            }
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.maximumWidth: 620
-            Layout.alignment: Qt.AlignHCenter
-            spacing: 12
-            visible: bridge.formatMode !== "audio_only" && bridge.codec !== "copy"
-            Label { text: dialog.strings.compress_label; Layout.fillWidth: true; font.pixelSize: 14 }
-            AppCompressCombo {
-                strings: dialog.strings
-                Layout.alignment: Qt.AlignVCenter
-            }
-        }
-
         Item { Layout.fillHeight: true }
 
         RowLayout {

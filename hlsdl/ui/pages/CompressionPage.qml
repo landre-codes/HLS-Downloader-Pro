@@ -940,6 +940,7 @@ import "../tablefilter.js" as TableFilter
                                         }
                                         AppButton {
                                             text: strings.similar_title
+                                            variant: "secondary"
                                             icon.source: appRoot.iconPath("search")
                                             icon.width: 16; icon.height: 16
                                             display: AbstractButton.TextBesideIcon

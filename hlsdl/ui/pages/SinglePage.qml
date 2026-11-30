@@ -92,33 +92,6 @@ import "../components"
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 12
-                            visible: bridge.formatMode !== "audio_only"
-                            Label {
-                                visible: bridge.formatMode !== "audio_only"
-                                text: strings.codec_label; font.pixelSize: 14
-                                color: appRoot.theme.textSecondary; Layout.alignment: Qt.AlignVCenter
-                            }
-                            AppCodecCombo {
-                                strings: page.strings
-                                visible: bridge.formatMode !== "audio_only"
-                                Layout.alignment: Qt.AlignVCenter
-                            }
-                            Label {
-                                visible: bridge.formatMode !== "audio_only" && bridge.codec !== "copy"
-                                text: strings.compress_label; font.pixelSize: 14
-                                color: appRoot.theme.textSecondary; Layout.alignment: Qt.AlignVCenter
-                            }
-                            AppCompressCombo {
-                                strings: page.strings
-                                visible: bridge.formatMode !== "audio_only" && bridge.codec !== "copy"
-                                Layout.alignment: Qt.AlignVCenter
-                            }
-                            Item { Layout.fillWidth: true }
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 12
                             AppButton {
                                 text: strings.btn_download_now; variant: "primary"
                                 icon.source: appRoot.iconPath("play", enabled)

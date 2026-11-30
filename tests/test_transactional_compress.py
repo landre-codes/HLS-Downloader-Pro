@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import stat
 import subprocess
 
 import pytest
@@ -206,6 +207,8 @@ def test_real_transactional_encode_preserves_original_and_backup(tmp_path):
         quality=30, speed="fast", only_if_smaller=False,
         replace_original=True,
     )
+    # Downloads do OneDrive podem chegar read-only; a remoção deve limpá-lo.
+    os.chmod(source, stat.S_IREAD)
     worker = CompressionWorker(
         str(source), settings, "libx265",
         job_id="test", journals_dir=str(tmp_path / "journals"),

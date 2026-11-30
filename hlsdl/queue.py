@@ -435,8 +435,10 @@ class QueueManager(QObject):
             format_mode=self._format_mode,
             quality=self._quality,
             container=self._container,
-            codec=self._codec,
-            compress_level=self._compress_level,
+            # Download e compressão são fluxos separados: o download preserva
+            # o codec original e a recompressão fica na aba Compressão.
+            codec="copy",
+            compress_level="medium",
             naming_mode=self._naming_mode,
             translate=self._translate,
             catalog_path=self.catalog_path,

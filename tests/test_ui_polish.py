@@ -403,6 +403,9 @@ def test_action_hierarchy_uses_cobalt_for_execution():
     assert compression.count('variant: "tonal"') >= 2
     assert playlist.count('"tonal"') >= 2
     assert 'variant: "tonal"' in similar
+    assert "AppDialogSurface" in similar
+    assert "similarityDialogSurface" in similar
+    assert 'title: dialog.strings.similar_title' in similar
 
     # Controles de baixa prioridade continuam transparentes.
     assert 'variant: "tertiary"' in compression

@@ -194,6 +194,38 @@ def _teardown(qapp, engine, bridge, root) -> None:
     bridge.shutdown()
 
 
+def test_playlist_headers_sort_title_and_duration(qapp, tmp_path, fake_deps):
+    bridge, engine, root = _build_app(qapp, tmp_path, fake_deps)
+    ctx = engine.contextForObject(root)
+    _ev(ctx, root, "tabBar.currentIndex = 1")
+    _pump(qapp, 40)
+    bridge._playlist_items = [
+        {"index": 1, "title": "Beta", "url": "https://x/1", "duration": 30, "thumb": ""},
+        {"index": 2, "title": "Alpha", "url": "https://x/2", "duration": 10, "thumb": ""},
+        {"index": 3, "title": "Gamma", "url": "https://x/3", "duration": 20, "thumb": ""},
+    ]
+    bridge.playlistChanged.emit()
+    _pump(qapp, 40)
+
+    _ev(ctx, root, "sortPlaylist('title')")
+    assert _ev(ctx, root, "playlistModelRef.get(0).title") == "Alpha"
+    assert _ev(ctx, root, "playlistSelCount") == 3
+    _ev(ctx, root, "sortPlaylist('title')")
+    assert _ev(ctx, root, "playlistModelRef.get(0).title") == "Gamma"
+    _ev(ctx, root, "sortPlaylist('duration')")
+    assert _ev(ctx, root, "playlistModelRef.get(0).duration") == 10
+    _ev(ctx, root, "sortPlaylist('duration')")
+    assert _ev(ctx, root, "playlistModelRef.get(0).duration") == 30
+
+    dialog_qml = (
+        Path(__file__).resolve().parents[1] / "hlsdl/ui/dialogs/PlaylistImportDialog.qml"
+    ).read_text(encoding="utf-8")
+    assert "playlistSortTitle" in dialog_qml
+    assert 'sortPlaylist("title")' in dialog_qml
+    assert 'sortPlaylist("duration")' in dialog_qml
+    _teardown(qapp, engine, bridge, root)
+
+
 def test_compression_header_and_rows_share_same_geometry(qapp, tmp_path, fake_deps):
     bridge, engine, root = _build_app(qapp, tmp_path, fake_deps)
     _ev(engine.contextForObject(root), root, "tabBar.currentIndex = 2")
@@ -559,7 +591,7 @@ def test_batch_filter_sort_and_source_index_mapping(
     assert options_surface.property("title") == _ev(root_ctx, root, "strings.batch_options")
     _pump(qapp, 25)
     assert options.property("width") == 560
-    assert options.property("height") == 380
+    assert options.property("height") == 320
     QMetaObject.invokeMethod(options, "close")
     _pump(qapp, 10)
 

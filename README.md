@@ -19,7 +19,7 @@ Downloader de vídeos (HLS / m3u8) com interface **Qt Quick (QML) + Material Des
 - **Atualizações**: verifica a última release, baixa o instalador e valida a **assinatura Ed25519** de um manifesto canônico que vincula **versão, tag, nome, tamanho e SHA-256 do asset**; manifestos antigos/replay e downgrades são rejeitados (Windows; no portátil abre a página da release)
 - **Modo de extração** (Individual e Lote): **Vídeo + áudio**, **Apenas vídeo** ou **Somente áudio**
 - **Qualidade de 144p a 4K** (2160p) e **escolha do arquivo** de saída: **mp4, mkv, webm, avi, mov** (ou **mp3, m4a, wav, flac, opus** no modo áudio)
-- **Compressão de vídeo**: mantenha o original (sem reencode) ou recomprima para **H.264** ou **H.265 (HEVC)**, com nível **Leve / Média / Forte**. O arquivo recomprimido ganha sufixo `_h264`/`_h265` e o original é preservado; se a compressão falhar, o original permanece intacto
+- **Download e compressão separados**: o download preserva o codec original; para recomprimir, envie o arquivo para a aba **Compressão**, que oferece H.264/H.265/AV1, presets, validação e fallback de encoder
 - **Nome do arquivo**: escolha entre o **ID estável** (hash da URL, `vid_XXXXXXXXXX`) ou o **título da página** com o ID entre colchetes (metadados do vídeo), para evitar colisão entre títulos iguais
 - **13 idiomas**: Português (Brasil), Português (Portugal), English, Español, Deutsch, Italiano, Français, Русский, العربية, עברית, 日本語, 한국어 e 中文 (简体)
 - **RTL**: árabe e hebraico espelham navegação, tabelas e alinhamento de texto
@@ -159,8 +159,8 @@ Se a janela der problema no Wayland: `QT_QPA_PLATFORM=xcb python3 main.py`.
 
 ## Como usar
 
-1. **Download Individual**: cole a URL, escolha o formato, a qualidade (144p–4K), o arquivo e a compressão (H.264/H.265), e clique em **Baixar agora**. O progresso aparece na mesma aba.
-2. **Downloads**: cole vários links (um por linha) – ou importe/arraste um `.txt` –, ajuste formato/qualidade/arquivo/compressão e clique em **Adicionar à Fila**. Use **Carregar playlist** para importar uma playlist no mesmo fluxo; os itens entram selecionados por padrão e podem ser filtrados, desmarcados ou limpos antes de enviar à fila. Use o campo **Filtrar** para achar itens por título/URL.
+1. **Download Individual**: cole a URL, escolha o formato, a qualidade (144p–4K) e o arquivo, e clique em **Baixar agora**. O progresso aparece na mesma aba.
+2. **Downloads**: cole vários links (um por linha) – ou importe/arraste um `.txt` –, ajuste formato/qualidade/arquivo e clique em **Adicionar à Fila**. Use **Carregar playlist** para importar uma playlist no mesmo fluxo; os itens entram selecionados por padrão e podem ser filtrados, ordenados por cabeçalho, desmarcados ou limpos antes de enviar à fila. Use o campo **Filtrar** para achar itens por título/URL.
 3. **Compressão**: adicione arquivos/pastas (ou arraste vídeos), escolha um **preset** ou ajuste as seções **Geral**, **Vídeo**, **Áudio e legendas** e **Avançado**; clique em **Iniciar**. O botão **Sugestões** compara economia × compatibilidade. **Mídias similares** procura duplicados/reencodes na fila ou em uma pasta. O original só é apagado se você marcar "Apagar original após sucesso", e mesmo assim um backup é mantido.
 4. Em **Configurações → Downloads** você escolhe o **nome do arquivo** (ID estável ou título da página).
 5. Em **Configurações → Sobre** você vê a versão e pode **Verificar atualizações**.

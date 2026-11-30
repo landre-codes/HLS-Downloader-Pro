@@ -148,6 +148,28 @@ def test_install_output_with_backup_and_completion(tmp_path):
     assert journal.stage_name == "done"
 
 
+def test_install_output_removes_read_only_source(tmp_path):
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"original")
+    temp = tmp_path / "encoded.part.mp4"
+    temp.write_bytes(b"encoded")
+    final = tmp_path / "source_hevc.mp4"
+    os.chmod(source, stat.S_IREAD)
+    journal = JobJournal.create(
+        str(tmp_path / "journals"), "readonly", str(source), str(final), str(temp),
+    )
+    backup = install_output(
+        str(temp), str(final), str(source),
+        replace_original=True,
+        expected_hash=sha256_file(str(temp)),
+        expected_size=os.path.getsize(temp),
+        journal=journal,
+    )
+    assert not source.exists()
+    assert final.read_bytes() == b"encoded"
+    assert backup and os.path.exists(backup)
+
+
 def test_install_output_rolls_back_on_hash_mismatch(tmp_path):
     source = tmp_path / "source.mp4"
     source.write_bytes(b"original")

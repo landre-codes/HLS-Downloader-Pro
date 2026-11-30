@@ -197,6 +197,76 @@ Dialog {
             }
         }
 
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: 10
+            Layout.rightMargin: 14
+            spacing: 8
+
+            Item { Layout.preferredWidth: 28; implicitHeight: 22 }
+
+            Item {
+                objectName: "playlistSortIndex"
+                Layout.preferredWidth: 34
+                implicitHeight: 22
+                Label {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "#" + (dialog.appRoot.playlistSortKey === "idx"
+                          ? (dialog.appRoot.playlistSortAsc ? " \u25b2" : " \u25bc") : "")
+                    font.pixelSize: 11
+                    font.bold: true
+                    color: dialog.appRoot.theme.textSecondary
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: dialog.appRoot.sortPlaylist("idx")
+                }
+            }
+
+            Item { Layout.preferredWidth: 60; implicitHeight: 22 }
+
+            Item {
+                objectName: "playlistSortTitle"
+                Layout.fillWidth: true
+                implicitHeight: 22
+                Label {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: (dialog.strings.h_title || "")
+                          + (dialog.appRoot.playlistSortKey === "title"
+                             ? (dialog.appRoot.playlistSortAsc ? " \u25b2" : " \u25bc") : "")
+                    font.pixelSize: 11
+                    font.bold: true
+                    color: dialog.appRoot.theme.textSecondary
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: dialog.appRoot.sortPlaylist("title")
+                }
+            }
+
+            Item {
+                objectName: "playlistSortDuration"
+                Layout.preferredWidth: 46
+                implicitHeight: 22
+                Label {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: (dialog.strings.h_duration || "")
+                          + (dialog.appRoot.playlistSortKey === "duration"
+                             ? (dialog.appRoot.playlistSortAsc ? " \u25b2" : " \u25bc") : "")
+                    font.pixelSize: 11
+                    font.bold: true
+                    color: dialog.appRoot.theme.textSecondary
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: dialog.appRoot.sortPlaylist("duration")
+                }
+            }
+        }
+
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true

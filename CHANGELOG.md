@@ -6,6 +6,21 @@ e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Interface e arquivos (R12w)
+
+- **Botão de mídias similares**: passou a usar a variante secundária, com
+  contorno e área de clique visíveis em vez de parecer um rótulo.
+- **Diálogo de similares**: adotou a mesma superfície da janela de Playlist,
+  com cabeçalho, subtítulo, redimensionamento, lista em card e rodapé.
+- **Cabeçalhos da Playlist**: `#`, título e duração agora ordenam a lista com
+  indicador de direção; a seleção dos itens é preservada ao ordenar.
+- **Apagar original**: arquivos read-only/sincronizados (OneDrive) passam por
+  limpeza do atributo antes da remoção; a falha de remoção deixa de ser
+  silenciosa e é registrada no journal.
+- **Download e compressão separados**: a opção de recomprimir durante o
+  download foi removida da UI; o download preserva o codec e a recompressão
+  fica exclusivamente na aba Compressão.
+
 ## [1.5.1] - 2026-11-22 — fallback de compressão e foco
 
 ### Foco e tooltips (R12v)

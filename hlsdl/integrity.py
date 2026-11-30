@@ -21,6 +21,7 @@ import json
 import logging
 import os
 import shutil
+import stat
 import time
 import uuid
 from collections.abc import Callable
@@ -534,6 +535,31 @@ def create_backup(source: str) -> str:
         return ""
 
 
+def remove_source_file(path: str) -> bool:
+    """Remove o original, limpando o atributo read-only quando necessário.
+
+    Downloads e arquivos sincronizados por OneDrive podem chegar read-only;
+    ``os.remove`` falha no Windows e o job terminava como sucesso deixando o
+    original no disco. O chmod é restrito ao próprio arquivo.
+    """
+    try:
+        os.remove(path)
+    except PermissionError:
+        try:
+            os.chmod(path, stat.S_IWRITE)
+            os.remove(path)
+        except OSError as exc:
+            log.warning("original não pôde ser removido (%s): %s", path, exc)
+            return False
+    except OSError as exc:
+        log.warning("original não pôde ser removido (%s): %s", path, exc)
+        return False
+    if os.path.exists(path):
+        log.warning("original reapareceu após a remoção: %s", path)
+        return False
+    return True
+
+
 def restore_backup(backup: str, source: str) -> bool:
     if not backup or not os.path.isfile(backup):
         return False
@@ -831,10 +857,10 @@ def install_output(temp: str, final: str, source: str, *,
             raise RuntimeError(f"installed_invalid:{reason}")
 
     if replace_original:
-        try:
-            os.remove(source)
-        except OSError as exc:
-            journal.update(error=f"source_remove_failed:{exc}")
+        if remove_source_file(source):
+            journal.update(source_removed=True)
+        else:
+            journal.update(error="source_remove_failed")
     journal.stage("done", backup=backup)
     return backup
 

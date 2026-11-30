@@ -107,6 +107,8 @@ ApplicationWindow {
     property int playlistSelCount: 0
     property string playlistFilterText: ""
     property int playlistVisibleCount: 0
+    property string playlistSortKey: "idx"
+    property bool playlistSortAsc: true
     property bool depsPromptShown: false
     property string pendingDepKey: ""
     property string pendingDepName: ""
@@ -342,8 +344,59 @@ ApplicationWindow {
                 selected: true
             })
         }
+        root.applyPlaylistSort()
         root.refreshSelCount()
         root.refreshPlaylistVisibleCount()
+    }
+    function playlistSortValue(it, key) {
+        if (key === "title")
+            return String(it.title || "").toLocaleLowerCase()
+        if (key === "duration")
+            return Number(it.duration) || 0
+        return Number(it.idx) || 0
+    }
+    function applyPlaylistSort() {
+        if (playlistModel.count < 2)
+            return
+        var rows = []
+        for (var i = 0; i < playlistModel.count; i++) {
+            // Cópia plana: get() devolve um objeto ligado ao ListModel e os
+            // valores se perdem quando o modelo é limpo antes do append.
+            var it = playlistModel.get(i)
+            rows.push({
+                idx: it.idx,
+                title: it.title,
+                url: it.url,
+                duration: it.duration,
+                thumb: it.thumb,
+                selected: !!it.selected
+            })
+        }
+        var key = root.playlistSortKey
+        var asc = root.playlistSortAsc
+        rows.sort(function(a, b) {
+            var va = root.playlistSortValue(a, key)
+            var vb = root.playlistSortValue(b, key)
+            if (va < vb)
+                return asc ? -1 : 1
+            if (va > vb)
+                return asc ? 1 : -1
+            return 0
+        })
+        playlistModel.clear()
+        for (var j = 0; j < rows.length; j++)
+            playlistModel.append(rows[j])
+        root.refreshSelCount()
+        root.refreshPlaylistVisibleCount()
+    }
+    function sortPlaylist(key) {
+        if (root.playlistSortKey === key)
+            root.playlistSortAsc = !root.playlistSortAsc
+        else {
+            root.playlistSortKey = key
+            root.playlistSortAsc = true
+        }
+        root.applyPlaylistSort()
     }
     function playlistMatches(it) {
         var f = root.playlistFilterText

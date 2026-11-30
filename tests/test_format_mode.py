@@ -194,6 +194,34 @@ def test_bridge_persists_codec_and_naming(qapp, tmp_path, fake_deps):
 
 
 
+def test_queue_never_reencodes_downloads(qapp):
+    from tests.conftest import process_until
+
+    seen: dict = {}
+
+    class _Worker(DownloadWorker):
+        def __init__(self, **kwargs):
+            seen.update(kwargs)
+            super().__init__(**kwargs)
+
+        def run(self) -> None:  # type: ignore[override]
+            self.finished.emit()
+
+    manager = QueueManager(
+        DownloadModel([]), outdir="out", worker_factory=_Worker
+    )
+    manager.setCodec("h265")
+    manager.setCompressLevel("strong")
+    manager.addText("https://x.com/v")
+    manager.start()
+    assert process_until(qapp, lambda: bool(seen), timeout=10)
+    # A recompressão pós-download foi separada: a aba Compressão é o único
+    # fluxo que altera o codec.
+    assert seen["codec"] == "copy"
+    assert seen["compress_level"] == "medium"
+    manager.shutdown(timeout=3)
+
+
 def test_queue_clamps_format_mode(qapp):
     model = DownloadModel([])
     manager = QueueManager(model, outdir="out")
