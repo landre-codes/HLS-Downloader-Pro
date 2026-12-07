@@ -28,6 +28,22 @@ def test_export_source_zip_and_checksums(tmp_path):
     assert "hlsdl/app.py" in names
     assert "main.py" in names
     assert "requirements.txt" in names
+    # A source release must also include the inputs needed to install and
+    # reproduce the distributed application, not only its Python modules.
+    rebuild_inputs = {
+        "constraints.txt",
+        "install.sh",
+        "install-desktop.sh",
+        "icon.svg",
+        "pyproject.toml",
+        "installer/HLS-Downloader-Pro.iss",
+        ".github/workflows/ci.yml",
+        "scripts/gen_version_info.py",
+        "scripts/gen_sbom.py",
+        "THIRD_PARTY_NOTICES.md",
+        "LICENSE",
+    }
+    assert rebuild_inputs.issubset(names), sorted(rebuild_inputs.difference(names))
     assert not any("__pycache__" in name for name in names)
     checksums = tmp_path / "SHA256SUMS.txt"
     assert checksums.is_file()
