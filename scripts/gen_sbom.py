@@ -1,7 +1,7 @@
 """Generate a minimal CycloneDX SBOM for the running build environment.
 
-Usage: python scripts/gen_sbom.py [output.json] [--bundle PATH]
-No third-party dependency is required; this is intentionally a small, auditable
+Usage: python scripts/gen_sbom.py [output.json] [--bundle PATH | --onefile EXE]
+Only --onefile requires PyInstaller. This is intentionally a small, auditable
 inventory for releases. The environment list reflects the Python build
 environment; ``--bundle`` adds the actual files shipped by PyInstaller with
 their SHA-256, so the artifact is represented byte-for-byte. The
@@ -43,6 +43,18 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _file_component(name: str, digest: str, size: int) -> dict:
+    return {
+        "type": "file",
+        "name": name,
+        "hashes": [{"alg": "SHA-256", "content": digest}],
+        "properties": [
+            {"name": "hlsdl:inventoryScope", "value": "pyinstaller-bundle"},
+            {"name": "hlsdl:size", "value": str(size)},
+        ],
+    }
+
+
 def _bundle_components(bundle: Path) -> list[dict]:
     """Lista cada arquivo do bundle com hash e tamanho reais."""
     if not bundle.exists():
@@ -55,30 +67,33 @@ def _bundle_components(bundle: Path) -> list[dict]:
             if path.is_file():
                 relative = path.relative_to(bundle).as_posix()
                 files.append((f"{bundle.name}/{relative}", path))
-    components = []
-    for name, path in files:
-        components.append(
-            {
-                "type": "file",
-                "name": name,
-                "version": __version__,
-                "hashes": [{"alg": "SHA-256", "content": _sha256(path)}],
-                "properties": [
-                    {"name": "hlsdl:size", "value": str(path.stat().st_size)}
-                ],
-            }
-        )
+    return [_file_component(name, _sha256(path), path.stat().st_size) for name, path in files]
+
+
+def _onefile_components(bundle: Path) -> list[dict]:
+    """Inventaria o contêiner e o conteúdo de cada entrada do CArchive."""
+    from PyInstaller.archive.readers import CArchiveReader
+
+    archive = CArchiveReader(str(bundle))
+    components = _bundle_components(bundle)
+    for name in archive.toc:
+        payload = archive.extract(name)
+        components.append(_file_component(
+            f"{bundle.name}/{name}", hashlib.sha256(payload).hexdigest(), len(payload)
+        ))
     return components
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("output", nargs="?", default=str(ROOT / "dist" / "sbom.json"))
-    parser.add_argument(
+    bundles = parser.add_mutually_exclusive_group()
+    bundles.add_argument(
         "--bundle",
         default="",
         help="arquivo ou pasta do build PyInstaller para hashear",
     )
+    bundles.add_argument("--onefile", help="executável PyInstaller a inventariar internamente")
     args = parser.parse_args()
 
     components = []
@@ -95,6 +110,7 @@ def main() -> int:
             "name": name,
             "version": version,
             "purl": f"pkg:pypi/{name.lower().replace('_', '-')}@{version}",
+            "properties": [{"name": "hlsdl:inventoryScope", "value": "build-environment"}],
         }
         license_name = _license_name(dist)
         if license_name:
@@ -102,8 +118,10 @@ def main() -> int:
         components.append(component)
 
     bundle_components: list[dict] = []
-    if args.bundle:
-        bundle_components = _bundle_components(Path(args.bundle).expanduser().resolve())
+    bundle_arg = args.onefile or args.bundle
+    if bundle_arg:
+        bundle = Path(bundle_arg).expanduser().resolve()
+        bundle_components = _onefile_components(bundle) if args.onefile else _bundle_components(bundle)
         components.extend(bundle_components)
 
     properties = [
@@ -113,9 +131,9 @@ def main() -> int:
             + (" + pyinstaller-bundle" if bundle_components else ""),
         }
     ]
-    if args.bundle:
+    if bundle_arg:
         properties.append(
-            {"name": "hlsdl:bundleRoot", "value": Path(args.bundle).name}
+            {"name": "hlsdl:bundleRoot", "value": Path(bundle_arg).name}
         )
 
     payload = {
@@ -141,10 +159,6 @@ def main() -> int:
         f"{len(bundle_components)} do bundle)"
     )
     return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
 
 
 if __name__ == "__main__":

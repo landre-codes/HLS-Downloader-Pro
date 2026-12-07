@@ -14,6 +14,11 @@ import time
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+if sys.platform == "win32" and os.environ["QT_QPA_PLATFORM"] == "offscreen":
+    # Várias engines de teste compartilham o QApplication. O backend de
+    # software evita a falha nativa ao recriar janelas offscreen no Windows.
+    os.environ.setdefault("QT_QUICK_BACKEND", "software")
+    os.environ.setdefault("QSG_RENDER_LOOP", "basic")
 # Never restore/save the developer's real queue during tests.
 os.environ.setdefault(
     "HLSDL_QUEUE_STATE",

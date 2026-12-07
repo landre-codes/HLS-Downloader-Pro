@@ -52,13 +52,11 @@
   #error "CHANGELOG.md não encontrado na raiz do repositório."
 #endif
 
-; Aviso (não fatal) quando o exe empacotado foi gerado com outra versão.
 ; GetStringFileInfo existe no Inno Setup 6 e 7; GetFileProductVersionString
 ; só está disponível no 7 e quebrava o build do CI (6.7.1).
 #define AppExeVersion GetStringFileInfo(AppDistExe, "ProductVersion")
 #if AppExeVersion != AppVersion
-  #pragma message "AVISO: exe em dist está na versão " + AppExeVersion + \
-    ", mas o instalador foi configurado para " + AppVersion + ". Rebuild o app antes de publicar."
+  #error "ProductVersion do executável difere de AppVersion. Refaça o build antes de compilar o instalador."
 #endif
 
 [Setup]
@@ -133,11 +131,13 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Type: filesandordirs; Name: "{app}\_internal"
 
 [Files]
-Source: "{#AppDistDir}\*"; DestDir: "{app}"; \
+Source: "{#AppDistExe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#AppDistDir}\_internal\*"; DestDir: "{app}\_internal"; \
   Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\LICENSES\*"; DestDir: "{app}\LICENSES"; Flags: ignoreversion
 Source: "..\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]

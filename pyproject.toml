@@ -40,7 +40,7 @@ hlsdl = "hlsdl.cli:main"
 
 [tool.setuptools]
 packages = ["hlsdl", "hlsdl.bridge_parts", "hlsdl.services"]
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "LICENSES/*.txt", "THIRD_PARTY_NOTICES.md"]
 
 [tool.setuptools.package-data]
 hlsdl = [

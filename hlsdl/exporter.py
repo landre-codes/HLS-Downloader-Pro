@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 
@@ -43,7 +44,7 @@ IGNORE = shutil.ignore_patterns(
     "*.qmlc",
 )
 
-SOURCE_DIRS = ("hlsdl", "tests", "scripts", "assets", "installer", ".github")
+SOURCE_DIRS = ("hlsdl", "tests", "scripts", "assets", "installer", ".github", "LICENSES")
 SOURCE_FILES = (
     "main.py",
     "worker.py",
@@ -108,16 +109,44 @@ def export_source(dist_dir: Path) -> Path:
         shutil.rmtree(staging, ignore_errors=True)
 
 
+def _check_product_version(exe: Path) -> None:
+    """Confere o recurso ProductVersion sem executar o binário."""
+    try:
+        import pefile
+    except ImportError as exc:
+        raise ValueError("Instale pefile para conferir os binários Windows.") from exc
+
+    try:
+        with pefile.PE(str(exe), fast_load=True) as pe:
+            pe.parse_data_directories(
+                directories=[pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_RESOURCE"]]
+            )
+            versions = {
+                table.entries.get(b"ProductVersion", b"").decode("utf-8").strip()
+                for group in getattr(pe, "FileInfo", [])
+                for info in group if info.Key == b"StringFileInfo"
+                for table in info.StringTable
+            }
+    except (pefile.PEFormatError, UnicodeError) as exc:
+        raise ValueError(f"ProductVersion ilegível em {exe}") from exc
+    if versions != {version()}:
+        found = ", ".join(sorted(versions)) or "ausente"
+        raise ValueError(f"{exe}: ProductVersion {found}, esperada {version()}. Refaça o build.")
+
+
 def export_portable(dist_dir: Path, build_dir: Path = BUILD) -> Path | None:
     """Empacota o build onedir com ``portable.flag`` e documentação."""
     exe = build_dir / "HLS-Downloader-Pro.exe"
     if not exe.is_file():
         return None
+    _check_product_version(exe)
     staging = Path(tempfile.mkdtemp(prefix="hlsdl-portable-"))
     try:
         portable = staging / "portable"
         portable.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(build_dir, portable, ignore=IGNORE, dirs_exist_ok=True)
+        shutil.copy2(exe, portable / exe.name)
+        shutil.copytree(build_dir / "_internal", portable / "_internal")
+        shutil.copytree(ROOT / "LICENSES", portable / "LICENSES")
         (portable / "portable.flag").write_text("", encoding="utf-8")
         for name in DOC_FILES:
             source = ROOT / name
@@ -149,8 +178,9 @@ def export(
     dist.mkdir(parents=True, exist_ok=True)
     artifacts: dict[str, Path] = {}
 
-    source_zip = export_source(dist)
-    artifacts["source"] = source_zip
+    installer = dist / "installer" / f"HLS-Downloader-Pro-{version()}-setup.exe"
+    if installer.is_file():
+        _check_product_version(installer)
 
     if include_portable:
         portable = export_portable(
@@ -159,8 +189,8 @@ def export(
         if portable is not None:
             artifacts["portable"] = portable
 
-    installer = next((dist / "installer").glob("*setup.exe"), None)
-    if installer is not None:
+    artifacts["source"] = export_source(dist)
+    if installer.is_file():
         artifacts["installer"] = installer
 
     lines = [
@@ -179,7 +209,11 @@ def export(
 
 
 def main() -> int:
-    artifacts = export()
+    try:
+        artifacts = export()
+    except (ValueError, OSError) as exc:
+        print(f"Falha na exportação: {exc}", file=sys.stderr)
+        return 1
     for name, path in artifacts.items():
         print(f"[ok] {name}: {path}")
     return 0

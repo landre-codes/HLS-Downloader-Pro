@@ -7,12 +7,12 @@ Ele utiliza as bibliotecas abaixo, cada uma com sua própria licença.
 
 | Componente | Licença | Uso |
 |---|---|---|
-| **PySide6 / Qt for Python** | LGPLv3 (ou comercial) | Interface gráfica (Qt 6) |
+| **PySide6 / Shiboken6** | LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only (metadados das wheels 6.12.0) | Bindings Python para o Qt |
 | **Qt 6** | LGPLv3 / GPLv3 / comercial | Framework de UI |
 | **requests** | Apache-2.0 | Raspagem HTML (fallback) |
 | **beautifulsoup4** | MIT | Parsing HTML (fallback) |
 | **Python** | PSF License | Runtime |
-| **PyInstaller** (apenas build) | GPLv2 com exceção de bootloader | Empacotamento |
+| **PyInstaller** | GPLv2 ou posterior com exceção de bootloader | O executável inclui o bootloader |
 
 PySide6 e Qt são utilizados pelo aplicativo e incluídos nas distribuições
 empacotadas. Cada release deve ser auditada quanto aos módulos Qt efetivamente
@@ -24,6 +24,13 @@ pertinentes de PySide6/Qt e com as licenças declaradas de yt-dlp (Unlicense),
 requests (Apache-2.0), beautifulsoup4 (MIT), cryptography (Apache-2.0/BSD)
 e blake3 (CC0/Apache-2.0), respeitadas as condições próprias de cada
 componente.
+
+Os pacotes Windows e Linux examinados incluem Qt Graphs, Qt Quick 3D e
+Qt Virtual Keyboard. A documentação do Qt 6.12 lista esses módulos sob GPLv3
+na edição open-source. Os textos da GPLv3 e da LGPLv3 acompanham a distribuição
+em `LICENSE` e `LICENSES/LGPL-3.0.txt`. O SBOM identifica os arquivos do build.
+A autoria e os termos dos componentes de terceiros incorporados em cada módulo
+devem ser conferidos para a versão entregue. [Licenciamento do Qt 6.12](https://doc.qt.io/qt-6.12/licensing.html)
 
 ## Ferramentas obtidas em tempo de execução (não distribuídas)
 
@@ -44,19 +51,21 @@ Por isso o projeto mantém o download em tempo de execução.
 Os ícones dos navegadores são usados apenas para identificar a origem dos
 cookies na interface:
 
-- Chrome, Firefox, Opera, Vivaldi e Brave: glifos obtidos do projeto
-  [Simple Icons](https://simpleicons.org/). A licença CC0 do repositório
-  **não deve ser interpretada como autorização universal** para utilização
-  dos logotipos individuais; verificar também as orientações dos titulares.
-- Microsoft Edge e Chromium: arquivos atribuídos ao Wikimedia Commons.
-  **Pendente:** documentar a URL da página de cada arquivo, a licença
-  específica, o autor e as modificações feitas, quando houver.
-- Antes da próxima publicação de binários, confirmar a proveniência e as
-  condições de utilização de **cada um** dos sete SVGs da pasta
-  `hlsdl/ui/icons/browsers/` e registrar os resultados aqui.
-- As marcas e logotipos pertencem aos seus respectivos titulares. Os
-  ícones servem somente para identificar navegadores; o projeto não é
-  afiliado a seus fabricantes.
+Os traçados dos cinco glifos monocromáticos em `hlsdl/ui/icons/browsers/`
+coincidem com os SVGs do Simple Icons 11.15.0. As cópias locais acrescentam
+o preenchimento na cor da marca. A tabela registra a licença individual
+quando informada pelo catálogo. Os titulares conservam os direitos sobre
+as marcas. [Catálogo consultado](https://github.com/simple-icons/simple-icons/blob/11.15.0/_data/simple-icons.json) · [Aviso do Simple Icons](https://github.com/simple-icons/simple-icons/blob/11.15.0/DISCLAIMER.md)
+
+| Arquivo | Autoria ou marca | Termos e origem |
+|---|---|---|
+| `brave.svg` | Brave Software | Licença individual não indicada no catálogo. [Recursos da marca](https://brave.com/brave-branding-assets) |
+| `chrome.svg` | Google Chrome | Licença individual não indicada no catálogo. [Diretrizes do Chrome](https://partnermarketinghub.withgoogle.com/brands/chrome) |
+| `firefox.svg` | Mozilla Firefox | Licença individual não indicada no catálogo. [Uso dos logotipos](https://mozilla.design/firefox/logos-usage/) |
+| `opera.svg` | Opera | Licença individual não indicada no catálogo. [Diretrizes da Opera](https://brand.opera.com) |
+| `vivaldi.svg` | Vivaldi Technologies | O catálogo atribui CC BY 4.0. [Licença](https://creativecommons.org/licenses/by/4.0/) · [Material de imprensa](https://vivaldi.com/press) |
+| `chromium.svg` | The Chromium Authors | Traçados correspondentes ao arquivo do Commons, classificado como domínio público por simplicidade geométrica. [Arquivo e histórico](https://commons.wikimedia.org/wiki/File:Chromium_Logo.svg) |
+| `edge.svg` | Microsoft Corporation | O SVG corresponde ao original do Commons salvo o fim de linha. Licença MIT, com aviso em `LICENSES/edge-MIT.txt`. [Arquivo e atribuição](https://commons.wikimedia.org/wiki/File:Microsoft_Edge_logo_(2019).svg) |
 
 As bandeiras do seletor de idioma são desenhos SVG locais e simplificados,
 usados apenas como apoio visual; o nome do idioma continua sendo a

@@ -138,7 +138,10 @@ primeira execução — confira o hash.
 As releases também publicam um **SBOM CycloneDX** por plataforma
 (`HLS-Downloader-Pro-<versão>-sbom.json` no Windows e
 `HLS-Downloader-Pro-linux-x86_64-sbom.json` no Linux); os hashes dos SBOMs
-entram nos respectivos `SHA256SUMS`.
+entram nos respectivos `SHA256SUMS`. No inventário, `build-environment`
+identifica pacotes Python instalados no ambiente de compilação e
+`pyinstaller-bundle` identifica arquivos empacotados. No Linux, o inventário
+inclui o executável e as entradas do seu arquivo interno PyInstaller.
 
 ### Windows — código-fonte
 
@@ -322,6 +325,15 @@ Saída em `dist/`:
 - `HLS-Downloader-Pro-<versão>-portable-win64.zip` — build `onedir` com
   `portable.flag` e documentação (quando `dist/HLS-Downloader-Pro` existe);
 - `SHA256SUMS.txt` e `SHA256SUMS-windows.txt` — hashes dos pacotes e do instalador, quando presente.
+
+Para exportar binários Windows, o exportador usa `pefile` (dependência do
+PyInstaller no Windows) para conferir a versão interna do executável e do
+instalador. Gere novamente o build se `ProductVersion` divergir da versão do
+projeto. O ZIP portátil inclui o executável, seu diretório `_internal` e os
+documentos de distribuição.
+
+Nas releases geradas pelo CI, o ZIP de fontes vem do commit da tag via
+`git archive`. Seu SHA-256 integra o manifesto assinado do Linux.
 
 ## Assinatura de atualizações
 

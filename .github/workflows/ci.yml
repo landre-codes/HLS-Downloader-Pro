@@ -189,18 +189,22 @@ jobs:
           echo "=== app rodou 25s offscreen com marcador de inicialização ==="
       - name: Generate SBOM
         run: |
-          python scripts/gen_sbom.py dist/sbom.json --bundle dist/HLS-Downloader-Pro
+          python scripts/gen_sbom.py dist/sbom.json --onefile dist/HLS-Downloader-Pro
           cp dist/sbom.json HLS-Downloader-Pro-linux-x86_64-sbom.json
       - name: Package release archive
         run: |
           chmod +x install-desktop.sh
           mkdir -p package/HLS-Downloader-Pro-linux-x86_64
+          cp -r LICENSES package/HLS-Downloader-Pro-linux-x86_64/
           cp dist/HLS-Downloader-Pro README.md requirements.txt \
              install-desktop.sh icon.svg LICENSE THIRD_PARTY_NOTICES.md CHANGELOG.md \
              package/HLS-Downloader-Pro-linux-x86_64/
           tar -czf HLS-Downloader-Pro-linux-x86_64.tar.gz -C package .
+          version=$(python -c "import hlsdl; print(hlsdl.__version__)")
+          source_zip="HLS-Downloader-Pro-$version-source.zip"
+          git archive --format=zip --output="$source_zip" HEAD
           sha256sum HLS-Downloader-Pro-linux-x86_64.tar.gz \
-            HLS-Downloader-Pro-linux-x86_64-sbom.json > SHA256SUMS-linux.txt
+            HLS-Downloader-Pro-linux-x86_64-sbom.json "$source_zip" > SHA256SUMS-linux.txt
       - name: Generate signed release manifest (Linux)
         run: |
           version=$(python -c "import hlsdl; print(hlsdl.__version__)")
@@ -213,18 +217,16 @@ jobs:
             --version "$version" --tag "$tag" \
             --output release-manifest-linux.json \
             HLS-Downloader-Pro-linux-x86_64.tar.gz \
-            HLS-Downloader-Pro-linux-x86_64-sbom.json
+            HLS-Downloader-Pro-linux-x86_64-sbom.json \
+            "HLS-Downloader-Pro-$version-source.zip"
       - name: Sign Linux manifest
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
         run: |
           if [ -z "$UPDATE_SIGNING_KEY" ]; then
-            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-              echo "segredo UPDATE_SIGNING_KEY ausente em uma release" >&2
-              exit 1
-            fi
-            echo "build nao-release: manifesto sem assinatura"
-            exit 0
+            echo "segredo UPDATE_SIGNING_KEY ausente em uma release" >&2
+            exit 1
           fi
           key="$RUNNER_TEMP/update_signing_key.pem"
           printf '%s' "$UPDATE_SIGNING_KEY" > "$key"
@@ -236,6 +238,7 @@ jobs:
         with:
           name: linux-build
           path: |
+            HLS-Downloader-Pro-*-source.zip
             HLS-Downloader-Pro-linux-x86_64.tar.gz
             HLS-Downloader-Pro-linux-x86_64-sbom.json
             SHA256SUMS-linux.txt
@@ -247,6 +250,7 @@ jobs:
         uses: softprops/action-gh-release@da05d552573ad5aba039eaac05058a918a7bf631 # v2.2.2
         with:
           files: |
+            HLS-Downloader-Pro-*-source.zip
             HLS-Downloader-Pro-linux-x86_64.tar.gz
             HLS-Downloader-Pro-linux-x86_64-sbom.json
             SHA256SUMS-linux.txt
@@ -308,6 +312,7 @@ jobs:
           Copy-Item -Recurse -Force "dist\HLS-Downloader-Pro" "dist\portable\HLS-Downloader-Pro"
           New-Item -ItemType File -Path "dist\portable\HLS-Downloader-Pro\portable.flag" | Out-Null
           Copy-Item README.md, LICENSE, THIRD_PARTY_NOTICES.md, CHANGELOG.md "dist\portable\HLS-Downloader-Pro\"
+          Copy-Item -Recurse LICENSES "dist\portable\HLS-Downloader-Pro\"
           Compress-Archive -Path "dist\portable\HLS-Downloader-Pro" -DestinationPath "HLS-Downloader-Pro-$version-portable-win64.zip" -Force
       - name: Build installer (Inno Setup)
         shell: pwsh
@@ -364,16 +369,13 @@ jobs:
           python scripts/gen_release_manifest.py --version $env:VERSION --tag $tag --output release-manifest-windows.json $files
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Sign update manifest
+        if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
         run: |
           if (-not $env:UPDATE_SIGNING_KEY) {
-            if ($env:GITHUB_REF -like "refs/tags/v*") {
-              throw "segredo UPDATE_SIGNING_KEY ausente em uma release"
-            }
-            Write-Host "build nao-release: manifesto sem assinatura"
-            exit 0
+            throw "segredo UPDATE_SIGNING_KEY ausente em uma release"
           }
           $key = Join-Path $env:RUNNER_TEMP "update_signing_key.pem"
           [IO.File]::WriteAllText($key, $env:UPDATE_SIGNING_KEY)

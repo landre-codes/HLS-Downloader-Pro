@@ -86,6 +86,9 @@ def test_sbom_inclui_hash_do_bundle(tmp_path: Path) -> None:
     assert by_name["HLS-Downloader-Pro/app.exe"]["hashes"][0]["content"] == (
         hashlib.sha256(b"binary").hexdigest()
     )
+    for item in data["components"]:
+        expected = "pyinstaller-bundle" if item["type"] == "file" else "build-environment"
+        assert {"name": "hlsdl:inventoryScope", "value": expected} in item["properties"]
     scope = next(
         prop for prop in data["metadata"]["properties"]
         if prop["name"] == "hlsdl:inventoryScope"
