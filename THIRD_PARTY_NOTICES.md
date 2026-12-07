@@ -14,11 +14,16 @@ Ele utiliza as bibliotecas abaixo, cada uma com sua própria licença.
 | **Python** | PSF License | Runtime |
 | **PyInstaller** (apenas build) | GPLv2 com exceção de bootloader | Empacotamento |
 
-PySide6 e Qt são usados dinamicamente; os avisos e a possibilidade de
-substituição das bibliotecas (LGPL) são preservados no pacote distribuído.
-A escolha GPLv3 é compatível com PySide6/Qt, yt-dlp (Unlicense), requests
-(Apache-2.0), beautifulsoup4 (MIT), cryptography (Apache-2.0/BSD) e blake3
-(CC0/Apache-2.0). O código-fonte do aplicativo está disponível sob GPLv3.
+PySide6 e Qt são utilizados pelo aplicativo e incluídos nas distribuições
+empacotadas. Cada release deve ser auditada quanto aos módulos Qt efetivamente
+entregues, aos respectivos textos de licença e às obrigações aplicáveis da
+GPLv3/LGPLv3 (inclusive substituição das bibliotecas, quando exigida).
+A presença destes avisos, por si só, **não comprova** a conformidade do bundle.
+A licença GPLv3 do aplicativo é compatível com as opções open-source
+pertinentes de PySide6/Qt e com as licenças declaradas de yt-dlp (Unlicense),
+requests (Apache-2.0), beautifulsoup4 (MIT), cryptography (Apache-2.0/BSD)
+e blake3 (CC0/Apache-2.0), respeitadas as condições próprias de cada
+componente.
 
 ## Ferramentas obtidas em tempo de execução (não distribuídas)
 
@@ -39,12 +44,19 @@ Por isso o projeto mantém o download em tempo de execução.
 Os ícones dos navegadores são usados apenas para identificar a origem dos
 cookies na interface:
 
-- Chrome, Firefox, Opera, Vivaldi e Brave: glifos do projeto
-  [Simple Icons](https://simpleicons.org/), disponibilizados sob CC0 1.0.
-- Microsoft Edge e Chromium: arquivos do Wikimedia Commons; consulte as
-  páginas dos respectivos arquivos para licença e regras de uso.
-- As marcas e logotipos pertencem aos seus titulares. O projeto não é
-  afiliado a nenhum navegador.
+- Chrome, Firefox, Opera, Vivaldi e Brave: glifos obtidos do projeto
+  [Simple Icons](https://simpleicons.org/). A licença CC0 do repositório
+  **não deve ser interpretada como autorização universal** para utilização
+  dos logotipos individuais; verificar também as orientações dos titulares.
+- Microsoft Edge e Chromium: arquivos atribuídos ao Wikimedia Commons.
+  **Pendente:** documentar a URL da página de cada arquivo, a licença
+  específica, o autor e as modificações feitas, quando houver.
+- Antes da próxima publicação de binários, confirmar a proveniência e as
+  condições de utilização de **cada um** dos sete SVGs da pasta
+  `hlsdl/ui/icons/browsers/` e registrar os resultados aqui.
+- As marcas e logotipos pertencem aos seus respectivos titulares. Os
+  ícones servem somente para identificar navegadores; o projeto não é
+  afiliado a seus fabricantes.
 
 As bandeiras do seletor de idioma são desenhos SVG locais e simplificados,
 usados apenas como apoio visual; o nome do idioma continua sendo a
