@@ -6,6 +6,8 @@ e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+## [1.5.4] - 2026-12-07 — VMAF e bitrate
+
 ### Qualidade e bitrate (R12aa)
 
 - **VMAF amostral**: quando o FFmpeg inclui `libvmaf`, a compressão mede
