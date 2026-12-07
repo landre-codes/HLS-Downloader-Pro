@@ -276,12 +276,14 @@ As ferramentas baixadas pelo próprio app são conferidas antes da instalação:
 | yt-dlp (stable/nightly/master) | SHA-256 do `SHA2-256SUMS` oficial |
 | ffmpeg Windows (Gyan) | SHA-256 do `.sha256` publicado |
 | ffmpeg Linux (johnvansickle) | MD5 do `.md5` publicado |
-| ffmpeg macOS (evermeet) | tamanho exato informado pela API (o site não publica hash) |
+| ffmpeg macOS (evermeet) | SHA-256 previamente fixado no código; sem hash fixado, download manual somente com consentimento explícito (`HLSDL_ALLOW_UNVERIFIED_FFMPEG=1`), além da conferência do tamanho informado pela API |
 
-Se o sidecar não estiver disponível, o digest for inválido ou o arquivo não
-conferir, a instalação é abortada e o binário temporário é removido. No Windows
-e no Linux, o ffmpeg ainda pode ser instalado pelo gerenciador de pacotes do
-sistema como alternativa.
+A instalação é abortada quando uma verificação obrigatória falha. No macOS,
+a ausência de hash fixado impede o download automático, salvo consentimento
+explícito para utilizar uma fonte não autenticada por checksum; conferir o
+tamanho não autentica a origem do binário. No Linux, a verificação MD5 publicada
+pelo fornecedor não fornece garantias criptográficas modernas de autenticidade.
+Prefira instalar o FFmpeg pelo gerenciador de pacotes do sistema, quando possível.
 
 ## CLI (automação)
 
