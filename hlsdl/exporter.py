@@ -43,12 +43,16 @@ IGNORE = shutil.ignore_patterns(
     "*.qmlc",
 )
 
-SOURCE_DIRS = ("hlsdl", "tests", "scripts", "assets", "installer")
+SOURCE_DIRS = ("hlsdl", "tests", "scripts", "assets", "installer", ".github")
 SOURCE_FILES = (
     "main.py",
     "worker.py",
     "requirements.txt",
+    "constraints.txt",
     "pyproject.toml",
+    "install.sh",
+    "install-desktop.sh",
+    "icon.svg",
     "README.md",
     "CHANGELOG.md",
     "LICENSE",
