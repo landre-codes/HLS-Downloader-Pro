@@ -6,6 +6,8 @@ e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+## [1.5.2] - 2026-12-06 — similares, playlist, arquivos e pacotes OSS
+
 ### Interface e arquivos (R12w)
 
 - **Botão de mídias similares**: passou a usar a variante secundária, com
@@ -20,6 +22,21 @@ e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 - **Download e compressão separados**: a opção de recomprimir durante o
   download foi removida da UI; o download preserva o codec e a recompressão
   fica exclusivamente na aba Compressão.
+
+### Pacotes e licenças OSS (R12x)
+
+- **Código-fonte correspondente**: o CI publica
+  `HLS-Downloader-Pro-<versão>-source.zip` via `git archive` e inclui o hash
+  no manifesto assinado do Linux.
+- **Licenças**: `LICENSES/LGPL-3.0.txt` e `LICENSES/edge-MIT.txt` acompanham
+  os pacotes Windows/Linux; os avisos de terceiros foram revisados.
+- **SBOM**: o inventário separa `build-environment` de
+  `pyinstaller-bundle`; no Linux, o onefile e suas entradas internas também
+  são listados.
+- **Integridade do build**: o exportador confere `ProductVersion` do
+  executável e do instalador antes de gerar os artefatos.
+- **CI**: manifestos são assinados apenas em tags; o ZIP de fontes e a pasta
+  `LICENSES` entram nas releases.
 
 ## [1.5.1] - 2026-11-22 — fallback de compressão e foco
 
