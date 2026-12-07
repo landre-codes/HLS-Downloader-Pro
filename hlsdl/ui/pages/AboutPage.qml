@@ -57,7 +57,7 @@ Item {
                     SectionHeader {
                         Layout.fillWidth: true
                         theme: appRoot.theme
-                        iconSource: appRoot.settingsIcon("info")
+                        iconSource: appRoot.settingsIcon("about")
                         title: strings.about_app_title
                     }
 

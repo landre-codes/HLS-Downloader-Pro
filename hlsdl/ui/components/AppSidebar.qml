@@ -152,7 +152,7 @@ Rectangle {
             appRoot: rail.appRoot
             expanded: rail.expanded
             active: rail.currentIndex === 4
-            iconName: "info"
+            iconName: "about"
             label: rail.strings.tab_about || ""
             tipTitle: rail.strings.tab_about || ""
             tipText: rail.strings.tab_about_tip || ""

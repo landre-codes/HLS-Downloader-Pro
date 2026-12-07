@@ -218,8 +218,10 @@ def test_about_page_has_identity_updates_and_resources():
     about = (_ui() / "pages" / "AboutPage.qml").read_text(encoding="utf-8")
     assert 'objectName: "aboutPage"' in about
     assert about.count("SectionHeader {") == 3
-    for icon in ("info", "download", "package"):
+    for icon in ("about", "download", "package"):
         assert f'settingsIcon("{icon}")' in about, icon
+    sidebar = (_ui() / "components" / "AppSidebar.qml").read_text(encoding="utf-8")
+    assert 'iconName: "about"' in sidebar
     for token in ("bridge.appVersion", "bridge.checkForUpdates()",
                   "bridge.downloadUpdate()", "bridge.openReleasePage()",
                   "bridge.openLogFolder()", "bridge.openOutputFolder()",

@@ -38,6 +38,13 @@ e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 - **CI**: manifestos são assinados apenas em tags; o ZIP de fontes e a pasta
   `LICENSES` entram nas releases.
 
+### Sobre e tooltips (R12y)
+
+- **Ícone da aba Sobre**: novo ícone de marca (quadrado arredondado com play),
+  usado no menu lateral e no cabeçalho da seção Aplicação.
+- **Tooltips enxutos**: os textos de similaridade, filtro, bitrate mínimo,
+  `-hwaccel` e integridade foram resumidos nos 13 idiomas.
+
 ## [1.5.1] - 2026-11-22 — fallback de compressão e foco
 
 ### Foco e tooltips (R12v)
