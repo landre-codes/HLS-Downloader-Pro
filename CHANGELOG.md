@@ -6,6 +6,18 @@ e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+## [1.5.3] - 2026-12-07 — ícones de Recursos no Sobre
+
+### Ícones de Recursos (R12z)
+
+- **Repositório**: ramo Git em vez de pasta.
+- **Relatar problema**: bug em vez de pasta.
+- **Gerenciar dependências**: pacote em vez de controles.
+- **Abrir pasta de logs**: documento em vez de pasta.
+- **Seção Recursos**: grade de recursos.
+- **Abrir pasta de saída**: mantém o ícone de pasta, agora sem repetição
+  nos demais itens.
+
 ## [1.5.2] - 2026-12-06 — similares, playlist, arquivos e pacotes OSS
 
 ### Interface e arquivos (R12w)

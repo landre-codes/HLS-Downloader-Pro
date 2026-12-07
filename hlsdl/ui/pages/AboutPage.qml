@@ -280,7 +280,7 @@ Item {
                     SectionHeader {
                         Layout.fillWidth: true
                         theme: appRoot.theme
-                        iconSource: appRoot.settingsIcon("package")
+                        iconSource: appRoot.settingsIcon("resources")
                         title: strings.about_resources_title
                     }
 
@@ -291,7 +291,7 @@ Item {
                         AppButton {
                             text: strings.about_repository
                             variant: "secondary"
-                            icon.source: appRoot.iconPath("open")
+                            icon.source: appRoot.iconPath("repository")
                             icon.width: 16
                             icon.height: 16
                             display: AbstractButton.TextBesideIcon
@@ -300,7 +300,7 @@ Item {
                         AppButton {
                             text: strings.about_issues
                             variant: "secondary"
-                            icon.source: appRoot.iconPath("open")
+                            icon.source: appRoot.iconPath("bug")
                             icon.width: 16
                             icon.height: 16
                             display: AbstractButton.TextBesideIcon
@@ -309,7 +309,7 @@ Item {
                         AppButton {
                             text: strings.about_dependencies
                             variant: "secondary"
-                            icon.source: appRoot.iconPath("settings")
+                            icon.source: appRoot.iconPath("package")
                             icon.width: 16
                             icon.height: 16
                             display: AbstractButton.TextBesideIcon
@@ -318,7 +318,7 @@ Item {
                         AppButton {
                             text: strings.about_open_logs
                             variant: "secondary"
-                            icon.source: appRoot.iconPath("open")
+                            icon.source: appRoot.iconPath("logs")
                             icon.width: 16
                             icon.height: 16
                             display: AbstractButton.TextBesideIcon
