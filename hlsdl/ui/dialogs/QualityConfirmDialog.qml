@@ -227,6 +227,14 @@ Dialog {
                 font.bold: true
                 color: dialog.ssimColor()
             }
+            Label {
+                text: "VMAF: "
+                      + (Number(dialog.prompt.vmaf) > 0
+                         ? Number(dialog.prompt.vmaf).toFixed(1) : "—")
+                font.pixelSize: 12
+                font.bold: true
+                color: dialog.appRoot ? dialog.appRoot.theme.textSecondary : "#4f5862"
+            }
             Item { Layout.fillWidth: true }
             Label {
                 text: dialog.strings.compress_quality_saving + ": "

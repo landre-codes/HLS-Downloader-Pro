@@ -54,6 +54,7 @@ from .media import (
     media_summary,
     parse_fraction,
     sampled_ssim,
+    sampled_vmaf,
     stream_duration,
     x265_hdr_params,
 )
@@ -281,6 +282,7 @@ def make_item(item_id: int, path: str) -> dict:
         "bitrate_before": 0,
         "bitrate_after": 0,
         "ssim": 0.0,
+        "vmaf": 0.0,
         "quality_warning": "",
         "width_before": 0,
         "height_before": 0,
@@ -861,7 +863,23 @@ def subtitle_args(settings: CompressionSettings, subs: list,
 
 
 def source_bitrate_bps(probe: dict, path: str = "") -> int:
-    """Bitrate total de origem (container, trilhas ou tamanho/duração)."""
+    """Bitrate total de origem (tamanho/duração, container ou trilhas)."""
+    # Tamanho real / duração é mais confiável que o bit_rate do container,
+    # que alguns arquivos trazem arredondado ou herdado do remux.
+    if path:
+        try:
+            size = os.path.getsize(path)
+        except OSError:
+            size = 0
+        duration = analyze(probe)[3]
+        if not duration:
+            videos, _audios, _subs, _duration = analyze(probe)
+            try:
+                duration = float(videos[0].get("duration") or 0) if videos else 0.0
+            except (TypeError, ValueError):
+                duration = 0.0
+        if size > 0 and duration > 0:
+            return int(size * 8 / duration)
     summary = media_summary(probe)
     try:
         value = int(summary.get("bit_rate") or 0)
@@ -878,20 +896,6 @@ def source_bitrate_bps(probe: dict, path: str = "") -> int:
             continue
     if total > 0:
         return total
-    if path:
-        try:
-            size = os.path.getsize(path)
-        except OSError:
-            size = 0
-        duration = analyze(probe)[3]
-        if not duration:
-            videos, _audios, _subs, _duration = analyze(probe)
-            try:
-                duration = float(videos[0].get("duration") or 0) if videos else 0.0
-            except (TypeError, ValueError):
-                duration = 0.0
-        if size > 0 and duration > 0:
-            return int(size * 8 / duration)
     return 0
 
 
@@ -1023,6 +1027,23 @@ def _int_or_zero(value) -> int:
         return 0
 
 
+def visual_quality_applicable(settings: CompressionSettings,
+                              source_probe: dict | None) -> bool:
+    """SSIM/VMAF só comparam pixels quando o encode não os altera de propósito."""
+    videos, _audios, _subs, _duration = analyze(source_probe or {})
+    if not videos:
+        return False
+    if (settings.hdr_tonemap or settings.denoise != "off"
+            or settings.crop or settings.scale_width or settings.scale_height
+            or settings.rotate in (90, 180, 270) or settings.fps):
+        return False
+    if settings.deinterlace == "on" or (
+        settings.deinterlace == "auto" and is_interlaced_video(videos[0])
+    ):
+        return False
+    return True
+
+
 def validate_visual_quality_report(source_path: str, output_path: str,
                                    settings: CompressionSettings,
                                    source_probe: dict | None
@@ -1030,16 +1051,7 @@ def validate_visual_quality_report(source_path: str, output_path: str,
     """Retorna (motivo, SSIM) para reencodes sem filtros de pixels."""
     if not settings.quality_check:
         return "", None
-    videos, _audios, _subs, _duration = analyze(source_probe or {})
-    if not videos:
-        return "", None
-    if (settings.hdr_tonemap or settings.denoise != "off"
-            or settings.crop or settings.scale_width or settings.scale_height
-            or settings.rotate in (90, 180, 270)):
-        return "", None  # filtros/geometria alteram pixels de proposito
-    if settings.deinterlace == "on" or (
-        settings.deinterlace == "auto" and is_interlaced_video(videos[0])
-    ):
+    if not visual_quality_applicable(settings, source_probe):
         return "", None
     score = sampled_ssim(source_path, output_path)
     if score is not None and score < SSIM_MIN:
@@ -1059,23 +1071,24 @@ def validate_visual_quality(source_path: str, output_path: str,
 
 
 def _bitrate_bps(summary: dict, size: int, duration: float) -> int:
-    """Bitrate total em bps: usa o container e cai para tamanho/duracao."""
+    """Bitrate total em bps: tamanho/duração real, com metadados como fallback."""
+    # O bit_rate do container pode vir arredondado ou herdado do remux; o
+    # tamanho real do arquivo é a fonte mais confiável para a UI.
+    if size > 0 and duration > 0:
+        return max(0, int(size * 8 / duration))
     try:
         value = int(summary.get("bit_rate") or 0)
     except (TypeError, ValueError):
         value = 0
-    if value > 0:
-        return value
-    if size > 0 and duration > 0:
-        return max(0, int(size * 8 / duration))
-    return 0
+    return value if value > 0 else 0
 
 
 def build_quality_report(source_probe: dict, output_probe: dict | None,
                          settings: CompressionSettings, size_before: int,
                          size_after: int, duration: float,
                          ssim: float | None,
-                         bitrate_floor: bool = False) -> dict:
+                         bitrate_floor: bool = False,
+                         vmaf: float | None = None) -> dict:
     """Resumo de qualidade exibido na UI e usado para avisos."""
     src_videos, _src_audios, _src_subs, src_duration = analyze(source_probe or {})
     out_videos, _out_audios, _out_subs, out_duration = analyze(output_probe or {})
@@ -1129,6 +1142,7 @@ def build_quality_report(source_probe: dict, output_probe: dict | None,
         "width_after": width_after,
         "height_after": height_after,
         "ssim": float(ssim) if ssim is not None else 0.0,
+        "vmaf": float(vmaf) if vmaf is not None else 0.0,
         "quality_warning": warning,
         "size_before": int(size_before),
         "size_after": int(size_after),
@@ -1275,6 +1289,7 @@ class CompressionModel(QAbstractListModel):
     WIDTH_AFTER = int(Qt.ItemDataRole.UserRole) + 22
     HEIGHT_AFTER = int(Qt.ItemDataRole.UserRole) + 23
     SOURCE_INDEX = int(Qt.ItemDataRole.UserRole) + 24
+    VMAF = int(Qt.ItemDataRole.UserRole) + 25
 
     sortChanged = Signal()
 
@@ -1373,6 +1388,7 @@ class CompressionModel(QAbstractListModel):
             self.WIDTH_AFTER: b"widthAfter",
             self.HEIGHT_AFTER: b"heightAfter",
             self.SOURCE_INDEX: b"sourceIndex",
+            self.VMAF: b"vmaf",
         }
 
     def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
@@ -1427,6 +1443,8 @@ class CompressionModel(QAbstractListModel):
             return int(item.get("bitrate_after", 0))
         if role == self.SSIM:
             return round(float(item.get("ssim", 0.0)), 4)
+        if role == self.VMAF:
+            return round(float(item.get("vmaf", 0.0)), 3)
         if role == self.QUALITY_WARNING:
             return item.get("quality_warning", "")
         if role == self.WIDTH_BEFORE:
@@ -1844,19 +1862,24 @@ class CompressionWorker(QObject):
                 self._cleanup(temp, final, journal)
                 self.skipped.emit(self._t("compress_no_gain"))
                 return
+            vmaf_score = None
+            if (self.settings.quality_check and not self._cancel
+                    and visual_quality_applicable(self.settings, probe)):
+                vmaf_score = sampled_vmaf(self.src, temp)
             quality = build_quality_report(
                 probe, out_probe, self.settings, size_before, size_after,
                 duration, ssim_score,
                 bitrate_floor=bool(self.settings.min_bitrate_percent > 0)
                 and self.encoder.endswith(("_qsv", "_nvenc", "_amf")),
+                vmaf=vmaf_score,
             )
             log.info(
-                "qualidade: %.2f -> %.2f Mb/s | %dx%d -> %dx%d | SSIM %.3f | aviso=%s",
+                "qualidade: %.2f -> %.2f Mb/s | %dx%d -> %dx%d | SSIM %.3f | VMAF %.2f | aviso=%s",
                 quality["bitrate_before"] / 1_000_000,
                 quality["bitrate_after"] / 1_000_000,
                 quality["width_before"], quality["height_before"],
                 quality["width_after"], quality["height_after"],
-                quality["ssim"], quality["quality_warning"] or "-",
+                quality["ssim"], quality["vmaf"], quality["quality_warning"] or "-",
             )
             self.qualityReport.emit(quality)
             self.statusChanged.emit(CompressStatus.VERIFYING.value)
@@ -2398,6 +2421,7 @@ class CompressionManager(QObject):
         ):
             item[key] = 0 if key != "quality_warning" else ""
         item["ssim"] = 0.0
+        item["vmaf"] = 0.0
         item["progress"] = 0.0
         item["speed"] = "—"
         item["saving"] = 0.0
@@ -2570,7 +2594,7 @@ class CompressionManager(QObject):
             ),
         }
         for key in (
-            "bitrate_before", "bitrate_after", "ssim", "quality_warning",
+            "bitrate_before", "bitrate_after", "ssim", "vmaf", "quality_warning",
             "width_before", "height_before", "width_after", "height_after",
         ):
             prompt[key] = report.get(key, item.get(key, 0))
@@ -2645,7 +2669,7 @@ class CompressionManager(QObject):
         if item is None or not isinstance(report, dict):
             return
         for key in (
-            "bitrate_before", "bitrate_after", "ssim", "quality_warning",
+            "bitrate_before", "bitrate_after", "ssim", "vmaf", "quality_warning",
             "width_before", "height_before", "width_after", "height_after",
             "size_before", "size_after", "saving",
         ):

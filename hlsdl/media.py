@@ -541,6 +541,74 @@ def sampled_ssim(source: str, output: str, samples: int = 3,
     return round(sum(values) / len(values), 5) if values else None
 
 
+def sampled_vmaf(source: str, output: str, samples: int = 3,
+                 seconds: float = 2.0, subsample: int = 3) -> float | None:
+    """Mean VMAF over a few evenly spaced clips, or ``None`` if unavailable.
+
+    Uses ffmpeg's ``libvmaf`` filter.  The filter may be absent from some
+    distro builds, so callers must treat ``None`` as "not measured" instead of
+    a failure.  Only same-resolution/same-FPS outputs are comparable.
+    """
+    ffmpeg = which("ffmpeg")
+    if not ffmpeg or not os.path.isfile(source) or not os.path.isfile(output):
+        return None
+    source_probe = probe_media(source)
+    output_probe = probe_media(output)
+    src_videos, _sa, _ss, src_duration = analyze(source_probe)
+    out_videos, _oa, _os, out_duration = analyze(output_probe)
+    if not src_videos or not out_videos:
+        return None
+    src_video, out_video = src_videos[0], out_videos[0]
+    if (int(src_video.get("width") or 0) != int(out_video.get("width") or 0)
+            or int(src_video.get("height") or 0)
+            != int(out_video.get("height") or 0)):
+        return None
+    src_fps = parse_fraction(str(src_video.get("avg_frame_rate") or ""))
+    out_fps = parse_fraction(str(out_video.get("avg_frame_rate") or ""))
+    if src_fps and out_fps and abs(src_fps - out_fps) > 0.01:
+        return None
+    duration = min(x for x in (src_duration, out_duration) if x > 0) if (
+        src_duration > 0 or out_duration > 0
+    ) else 0
+    if duration <= 0:
+        return None
+    fractions = [0.10, 0.50, 0.90] if samples >= 3 else [0.50]
+    if samples == 1:
+        fractions = [0.50]
+    elif samples == 2:
+        fractions = [0.25, 0.75]
+    threads = max(1, min(8, os.cpu_count() or 4))
+    filter_expr = (
+        "[0:v][1:v]libvmaf="
+        f"n_threads={threads}:n_subsample={max(1, int(subsample))}"
+    )
+    values: list[float] = []
+    for fraction in fractions[:samples]:
+        timestamp = max(0.0, min(duration - 0.1, duration * fraction))
+        clip = max(0.2, min(float(seconds), max(0.2, duration - timestamp)))
+        cmd = [
+            ffmpeg, "-v", "info", "-nostdin",
+            "-ss", f"{timestamp:.3f}", "-i", source,
+            "-ss", f"{timestamp:.3f}", "-i", output,
+            "-t", f"{clip:.3f}", "-lavfi", filter_expr,
+            "-an", "-f", "null", "-",
+        ]
+        try:
+            result = subprocess.run(
+                cmd, capture_output=True, text=True, timeout=120,
+                encoding="utf-8", errors="replace", **popen_kwargs(),
+            )
+        except Exception:
+            continue
+        matches = re.findall(r"VMAF score:\s*([0-9.]+)", result.stderr or "")
+        if matches:
+            try:
+                values.append(float(matches[-1]))
+            except ValueError:
+                continue
+    return round(sum(values) / len(values), 3) if values else None
+
+
 def _quick_hash(path: str) -> str:
     """Cheap content fingerprint: size + first/last 1 MiB."""
     try:

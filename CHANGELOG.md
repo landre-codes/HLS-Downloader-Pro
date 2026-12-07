@@ -6,6 +6,18 @@ e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Qualidade e bitrate (R12aa)
+
+- **VMAF amostral**: quando o FFmpeg inclui `libvmaf`, a compressão mede
+  VMAF em três trechos de 2 s (subsample 3) e mostra a nota no detalhe do
+  item e na confirmação de queda de bitrate. O VMAF é informativo; o gate
+  continua sendo o SSIM.
+- **Bitrate total confiável**: o valor exibido passa a usar tamanho real do
+  arquivo dividido pela duração, evitando `bit_rate` de container
+  arredondado/herdado de remux.
+- **Escopo visual**: SSIM/VMAF são ignorados quando filtros alteram pixels
+  de propósito (tone mapping, denoise, escala, crop, rotação ou fps).
+
 ## [1.5.3] - 2026-12-07 — ícones de Recursos no Sobre
 
 ### Ícones de Recursos (R12z)

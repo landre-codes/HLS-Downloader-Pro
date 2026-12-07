@@ -34,6 +34,7 @@ from hlsdl.compress import (
     resolve_qsv_device,
     scan_media_paths,
     skip_reason,
+    source_bitrate_bps,
     validate_visual_quality_report,
     video_args,
 )
@@ -144,6 +145,47 @@ def test_quality_report_allows_hardware_floor_margin():
         0.93, bitrate_floor=True,
     )
     assert report["quality_warning"] == "bitrate_drop"
+
+
+def test_quality_report_uses_real_file_size_for_bitrate():
+    source = {
+        "streams": [{
+            "codec_type": "video", "codec_name": "h264",
+            "width": 1920, "height": 1080, "avg_frame_rate": "30/1",
+        }],
+        # Metadado deliberadamente incorreto: tamanho/duração deve vencer.
+        "format": {"duration": "10", "bit_rate": "1"},
+    }
+    report = build_quality_report(
+        source, source, CompressionSettings(), 18_750_000, 1_875_000, 10.0, 0.99
+    )
+    assert report["bitrate_before"] == 15_000_000
+    assert report["bitrate_after"] == 1_500_000
+
+
+def test_source_bitrate_prefers_real_file_size(tmp_path):
+    media = tmp_path / "in.mp4"
+    media.write_bytes(b"x" * 1_250_000)
+    probe = {
+        "streams": [{"codec_type": "video", "codec_name": "h264"}],
+        "format": {"duration": "10", "bit_rate": "1"},
+    }
+    assert source_bitrate_bps(probe, str(media)) == 1_000_000
+
+
+def test_quality_report_includes_vmaf():
+    probe = {
+        "streams": [{
+            "codec_type": "video", "codec_name": "h264",
+            "width": 1920, "height": 1080, "avg_frame_rate": "30/1",
+        }],
+        "format": {"duration": "10"},
+    }
+    report = build_quality_report(
+        probe, probe, CompressionSettings(), 18_750_000, 1_875_000, 10.0,
+        0.96, vmaf=94.2,
+    )
+    assert report["vmaf"] == 94.2
 
 
 def test_quality_report_ignores_drop_when_ssim_high():

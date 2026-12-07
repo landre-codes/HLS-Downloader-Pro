@@ -16,6 +16,7 @@ from hlsdl.media import (
     hdr_metadata,
     manifest_hash,
     sampled_ssim,
+    sampled_vmaf,
     source_identity,
     x265_hdr_params,
 )
@@ -214,3 +215,25 @@ def test_sampled_ssim_detects_a_faithful_reencode(tmp_path):
     )
     score = sampled_ssim(str(source), str(encoded))
     assert score is not None and score > 0.85
+
+
+def test_sampled_vmaf_detects_a_faithful_reencode(tmp_path):
+    ffmpeg = which("ffmpeg")
+    source = tmp_path / "source.mp4"
+    encoded = tmp_path / "encoded.mp4"
+    subprocess.run(
+        [ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+         "-f", "lavfi", "-i", "testsrc=duration=3:size=320x240:rate=15",
+         "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", str(source)],
+        check=True, **popen_kwargs(),
+    )
+    subprocess.run(
+        [ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+         "-i", str(source), "-c:v", "libx264", "-crf", "30",
+         "-pix_fmt", "yuv420p", str(encoded)],
+        check=True, **popen_kwargs(),
+    )
+    score = sampled_vmaf(str(source), str(encoded))
+    if score is None:
+        pytest.skip("libvmaf indisponível neste ffmpeg")
+    assert score > 80.0
