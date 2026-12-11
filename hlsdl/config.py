@@ -199,6 +199,11 @@ def catalog_path() -> str:
     return os.path.join(user_config_dir(), "catalog.sqlite3")
 
 
+def backup_library_dir(output_folder: str) -> str:
+    """Biblioteca de originais na pasta de saída configurada."""
+    return os.path.join(os.path.abspath(output_folder), "HLS-Backups")
+
+
 def queue_state_path() -> str:
     """Persistent queue snapshot (download + compression items)."""
     override = os.environ.get("HLSDL_QUEUE_STATE", "").strip()

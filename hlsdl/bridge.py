@@ -211,6 +211,9 @@ class Bridge(
             CompressionModel([]), self, defer_detection=defer_detection,
             catalog_path=config.catalog_path(),
         )
+        self.compression.backup_dir = config.backup_library_dir(
+            self._output_folder
+        )
         self.compression.set_translator(self._translator())
         self.compression.statsChanged.connect(self.compressionStatsChanged.emit)
         self.compression.stateChanged.connect(self._on_comp_state)

@@ -1533,12 +1533,14 @@ class CompressionWorker(QObject):
                  journals_dir: str | None = None,
                  catalog_path: str | None = None,
                  quality_timeout: float = QUALITY_CONFIRM_TIMEOUT,
-                 fallback_encoder: str = ""):
+                 fallback_encoder: str = "",
+                 backup_dir: str = ""):
         super().__init__(parent)
         self.src = src
         self.settings = settings
         self.encoder = encoder
         self.fallback_encoder = (fallback_encoder or "").strip()
+        self.backup_dir = (backup_dir or "").strip()
         self.qsv_device = qsv_device
         self.job_id = job_id
         self.journals_dir = journals_dir
@@ -1923,6 +1925,7 @@ class CompressionWorker(QObject):
                 expected_size=size_after,
                 journal=journal,
                 verify_final=verify_final,
+                backup_dir=self.backup_dir,
             )
             installed = True
             output_hash = expected_hash
@@ -1994,6 +1997,7 @@ def _is_generated_media(name: str) -> bool:
     lower = name.lower()
     return (
         ".hlsdl-backup-" in lower
+        or lower.endswith(".hlsdl-backup.json")
         or ".part." in lower
         or lower.endswith(".invalid")
         or lower.endswith(".hlsdl.json")
@@ -2041,7 +2045,8 @@ def scan_media_paths(paths: list[str], recursive: bool = True,
         path = os.path.abspath(os.path.expanduser(str(raw)))
         if os.path.isdir(path) and recursive:
             try:
-                for root, _dirs, names in os.walk(path, onerror=on_walk_error):
+                for root, dirs, names in os.walk(path, onerror=on_walk_error):
+                    dirs[:] = [name for name in dirs if name != "HLS-Backups"]
                     if stopped():
                         cancelled = True
                         break
@@ -2125,6 +2130,7 @@ class CompressionManager(QObject):
         self.settings = CompressionSettings()
         self._worker_factory = worker_factory
         self.catalog_path = catalog_path
+        self.backup_dir = ""
         self.available = set() if defer_detection else detect_encoders()
         self._encoders_ready = not defer_detection
         self.qsv_devices: list[dict] = []
@@ -2542,6 +2548,7 @@ class CompressionManager(QObject):
             journals_dir=config.journals_dir(),
             catalog_path=self.catalog_path,
             fallback_encoder=fallback_encoder,
+            backup_dir=self.backup_dir,
         )
         worker.moveToThread(thread)
         # Slots do manager (thread da GUI): evita mutar modelo/QML a partir

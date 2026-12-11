@@ -214,6 +214,23 @@ def test_project_license_is_gplv3():
     assert "strings.about_license_value" in about
 
 
+def test_backup_library_is_reachable_and_restorable():
+    dialog = (
+        _ui() / "dialogs" / "BackupLibraryDialog.qml"
+    ).read_text(encoding="utf-8")
+    assert "AppDialogSurface" in dialog
+    assert "restoreBackup(modelData.backup)" in dialog
+    assert "backupLibraryItems" in dialog
+    compression = (_ui() / "pages" / "CompressionPage.qml").read_text(
+        encoding="utf-8"
+    )
+    assert "strings.backup_library_title" in compression
+    assert "appRoot.openBackupLibrary()" in compression
+    main = (_ui() / "main.qml").read_text(encoding="utf-8")
+    assert "BackupLibraryDialog" in main
+    assert "backupLibraryDialog.open()" in main
+
+
 def test_about_page_has_identity_updates_and_resources():
     about = (_ui() / "pages" / "AboutPage.qml").read_text(encoding="utf-8")
     assert 'objectName: "aboutPage"' in about

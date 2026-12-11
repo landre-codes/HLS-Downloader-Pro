@@ -932,6 +932,14 @@ import "../tablefilter.js" as TableFilter
                                         }
                                     }
 
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: strings.backup_library_subtitle
+                                        font.pixelSize: 11
+                                        color: appRoot.theme.textMuted
+                                        wrapMode: Text.Wrap
+                                    }
+
                                     RowLayout {
                                         Layout.fillWidth: true
                                         spacing: 10
@@ -948,6 +956,15 @@ import "../tablefilter.js" as TableFilter
                                             display: AbstractButton.TextBesideIcon
                                             tipText: strings.similar_subtitle
                                             onClicked: appRoot.openSimilarityDialog()
+                                        }
+                                        AppButton {
+                                            text: strings.backup_library_title
+                                            variant: "secondary"
+                                            icon.source: appRoot.iconPath("package")
+                                            icon.width: 16; icon.height: 16
+                                            display: AbstractButton.TextBesideIcon
+                                            tipText: strings.backup_library_subtitle
+                                            onClicked: appRoot.openBackupLibrary()
                                         }
                                         Item { Layout.fillWidth: true }
                                     }
@@ -1679,8 +1696,7 @@ import "../tablefilter.js" as TableFilter
                 dialog: confirmReplace
                 title: strings.compress_replace_original
                 message: strings.compress_replace_original_tip
-                detail: strings.compress_backup_kept
-                        + ": <nome>.hlsdl-backup-<data>.<ext>"
+                detail: strings.compress_replace_original_detail
                 iconText: "!"
                 destructive: true
                 acceptText: strings.confirm_ok

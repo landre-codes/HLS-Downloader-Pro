@@ -510,16 +510,29 @@ def reserved_paths() -> set[str]:
 # ---------------------------------------------------------------------------
 # Backups and transactional install
 # ---------------------------------------------------------------------------
-def backup_path(source: str) -> str:
+BACKUP_META_SUFFIX = ".hlsdl-backup.json"
+
+
+def backup_path(source: str, backup_dir: str = "") -> str:
     folder, name = os.path.split(source)
     base, ext = os.path.splitext(name)
+    if backup_dir:
+        os.makedirs(backup_dir, exist_ok=True)
+        candidate = os.path.join(backup_dir, name)
+        index = 2
+        while os.path.exists(candidate) or os.path.exists(
+            candidate + BACKUP_META_SUFFIX
+        ):
+            candidate = os.path.join(backup_dir, f"{base} ({index}){ext}")
+            index += 1
+        return candidate
     stamp = time.strftime("%Y%m%d-%H%M%S")
     return os.path.join(folder, f"{base}.hlsdl-backup-{stamp}-{uuid.uuid4().hex[:6]}{ext}")
 
 
-def create_backup(source: str) -> str:
+def create_backup(source: str, backup_dir: str = "") -> str:
     """Hard-link preferred (cheap), copy as fallback.  Source is never moved."""
-    target = backup_path(source)
+    target = backup_path(source, backup_dir)
     try:
         os.link(source, target)
         fsync_dir(os.path.dirname(source) or ".")
@@ -576,6 +589,144 @@ def restore_backup(backup: str, source: str) -> bool:
             return True
         except OSError:
             return False
+
+
+def backup_meta_path(backup: str) -> str:
+    return backup + BACKUP_META_SUFFIX
+
+
+def write_backup_meta(backup: str, original: str) -> bool:
+    """Grava o vínculo backup → original usado pela biblioteca/restauração."""
+    meta = backup_meta_path(backup)
+    try:
+        size = os.path.getsize(backup)
+    except OSError:
+        size = 0
+    data = {
+        "version": 1,
+        "backup": os.path.abspath(backup),
+        "original": os.path.abspath(original),
+        "created_at": time.time(),
+        "size": size,
+    }
+    tmp = meta + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as handle:
+            json.dump(data, handle, ensure_ascii=False, indent=2)
+        fsync_file(tmp)
+        os.replace(tmp, meta)
+        fsync_dir(os.path.dirname(meta) or ".")
+        return True
+    except OSError as exc:
+        log.warning("não foi possível gravar metadados do backup %s: %s", backup, exc)
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        return False
+
+
+def read_backup_meta(backup: str) -> dict | None:
+    meta = backup_meta_path(backup)
+    try:
+        with open(meta, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError, TypeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    original = str(data.get("original") or "")
+    if not original:
+        return None
+    data["backup"] = os.path.abspath(backup)
+    data["original"] = os.path.abspath(original)
+    return data
+
+
+def delete_backup(backup: str) -> bool:
+    """Remove um backup arquivado e seu metadado."""
+    ok = True
+    for path in (backup, backup_meta_path(backup)):
+        try:
+            if os.path.exists(path):
+                os.remove(path)
+        except OSError as exc:
+            log.warning("não foi possível remover backup %s: %s", path, exc)
+            ok = False
+    return ok
+
+
+def list_backup_entries(backup_dir: str) -> list[dict]:
+    """Lista backups válidos da biblioteca, mais recentes primeiro."""
+    if not backup_dir or not os.path.isdir(backup_dir):
+        return []
+    entries: list[dict] = []
+    try:
+        names = os.listdir(backup_dir)
+    except OSError:
+        return []
+    for name in names:
+        if not name.endswith(BACKUP_META_SUFFIX):
+            continue
+        backup = os.path.join(backup_dir, name[:-len(BACKUP_META_SUFFIX)])
+        if not os.path.isfile(backup):
+            continue
+        meta = read_backup_meta(backup)
+        if meta is None:
+            continue
+        entries.append({
+            "backup": backup,
+            "name": os.path.basename(backup),
+            "original": meta["original"],
+            "size": int(meta.get("size") or 0),
+            "created_at": float(meta.get("created_at") or 0),
+        })
+    entries.sort(key=lambda item: item["created_at"], reverse=True)
+    return entries
+
+
+def restore_backup_entry(backup: str) -> tuple[bool, str]:
+    """Restaura um backup para o caminho original, sem sobrescrever.
+
+    Se o caminho original já existir, devolve uma cópia com sufixo
+    ``(restored)`` em vez de substituir o arquivo atual.
+    """
+    meta = read_backup_meta(backup)
+    if meta is None or not os.path.isfile(backup):
+        return False, "backup_missing"
+    destination = meta["original"]
+    if os.path.exists(destination):
+        folder, name = os.path.split(destination)
+        base, ext = os.path.splitext(name)
+        candidate = os.path.join(folder, f"{base} (restored){ext}")
+        index = 2
+        while os.path.exists(candidate):
+            candidate = os.path.join(folder, f"{base} (restored {index}){ext}")
+            index += 1
+        destination = candidate
+    try:
+        os.makedirs(os.path.dirname(destination) or ".", exist_ok=True)
+    except OSError:
+        return False, "restore_failed"
+    try:
+        os.replace(backup, destination)
+    except OSError:
+        try:
+            shutil.copy2(backup, destination)
+            fsync_file(destination)
+            os.remove(backup)
+        except OSError:
+            return False, "restore_failed"
+    delete_backup_meta_only(backup)
+    fsync_dir(os.path.dirname(destination) or ".")
+    return True, destination
+
+
+def delete_backup_meta_only(backup: str) -> None:
+    try:
+        os.remove(backup_meta_path(backup))
+    except OSError:
+        pass
 
 
 # ---------------------------------------------------------------------------
@@ -801,11 +952,18 @@ def install_output(temp: str, final: str, source: str, *,
                    replace_original: bool, expected_hash: str,
                    journal: JobJournal,
                    expected_size: int = 0,
-                   verify_final: Callable[[str], tuple[bool, str]] | None = None) -> str:
+                   verify_final: Callable[[str], tuple[bool, str]] | None = None,
+                   backup_dir: str = "") -> str:
     """Atomically install ``temp`` as ``final`` with backup/rollback.
 
-    Returns the backup path (empty when the original was not replaced).
-    Raises on any verification failure, after restoring the original.
+    ``backup_dir`` ativa a biblioteca de backups:
+    - ``replace_original=True``: backup temporário para rollback; após remover
+      o original com sucesso, o backup é apagado.
+    - ``replace_original=False``: o original é movido para a biblioteca e
+      permanece restaurável.
+
+    Sem ``backup_dir``, mantém o comportamento antigo (backup ao lado).
+    Retorna o caminho do backup mantido ou ``""``.
     """
     # Rejeita colisões ANTES de criar backup ou tocar em qualquer arquivo.
     # ``final == source`` faria o fluxo remover a saída recém-validada.
@@ -820,8 +978,8 @@ def install_output(temp: str, final: str, source: str, *,
     ok, reason = guard.unchanged()
     if not ok:
         raise RuntimeError(reason)
-    if replace_original:
-        backup = create_backup(source)
+    if replace_original or backup_dir:
+        backup = create_backup(source, backup_dir)
         if not backup:
             raise RuntimeError("backup_failed")
         journal.stage("backing_up", backup=backup)
@@ -856,11 +1014,20 @@ def install_output(temp: str, final: str, source: str, *,
             _rollback(final, backup, source)
             raise RuntimeError(f"installed_invalid:{reason}")
 
-    if replace_original:
+    archive_backup = bool(backup and backup_dir and not replace_original)
+    if backup and backup_dir:
+        write_backup_meta(backup, source)
+    if replace_original or archive_backup:
         if remove_source_file(source):
             journal.update(source_removed=True)
         else:
             journal.update(error="source_remove_failed")
+        if replace_original and backup and backup_dir:
+            if delete_backup(backup):
+                backup = ""
+                journal.update(backup_deleted=True)
+            else:
+                journal.update(error="backup_delete_failed")
     journal.stage("done", backup=backup)
     return backup
 

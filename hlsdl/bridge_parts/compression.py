@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import threading
 
 from PySide6.QtCore import Property, Slot
@@ -29,6 +30,7 @@ from ..compress import (
 from ..compress import (
     CODECS as COMPRESSION_CODECS,
 )
+from ..integrity import list_backup_entries, restore_backup_entry
 from ..nativeui import show_message
 from .signals import *
 
@@ -670,6 +672,44 @@ class CompressionMixin(BridgeSignals):
             ))
         else:
             self.notifyText.emit(self._tr("compress_folder_empty"))
+
+    @Property(str, notify=backupLibraryChanged)
+    def backupLibraryPath(self) -> str:
+        return str(getattr(self.compression, "backup_dir", "") or "")
+
+    @Property(list, notify=backupLibraryChanged)
+    def backupLibraryItems(self) -> list:
+        return list(getattr(self, "_backup_items", []))
+
+    @Slot()
+    def refreshBackupLibrary(self) -> None:
+        self._backup_items = list_backup_entries(self.backupLibraryPath)
+        self.backupLibraryChanged.emit()
+
+    @Slot()
+    def openBackupLibrary(self) -> None:
+        path = self.backupLibraryPath
+        if not path:
+            self.notifyText.emit(self._tr("folder_missing"))
+            return
+        try:
+            os.makedirs(path, exist_ok=True)
+        except OSError:
+            self.notifyText.emit(self._tr("output_folder_readonly"))
+            return
+        self.refreshBackupLibrary()
+        self._open_directory(path)
+
+    @Slot(str)
+    def restoreBackup(self, backup: str) -> None:
+        ok, destination = restore_backup_entry(backup)
+        if ok:
+            self.notifyText.emit(
+                self._tr("backup_library_restored", path=destination)
+            )
+        else:
+            self.notifyText.emit(self._tr("backup_library_restore_failed"))
+        self.refreshBackupLibrary()
 
     @Slot()
     def addCompressionFolder(self) -> None:

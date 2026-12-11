@@ -13,9 +13,16 @@ from hlsdl.compress import (
     CompressionModel,
     CompressionSettings,
     CompressionWorker,
+    detect_encoders,
     validate_output_quality,
 )
-from hlsdl.integrity import read_completion, reserved_paths, verify_completion
+from hlsdl.integrity import (
+    list_backup_entries,
+    read_completion,
+    reserved_paths,
+    restore_backup_entry,
+    verify_completion,
+)
 from hlsdl.services.procutils import popen_kwargs, which
 
 
@@ -190,8 +197,6 @@ def test_deep_validation_preserves_hdr10_for_all_encoders(tmp_path):
     reason="ffmpeg/ffprobe indisponíveis",
 )
 def test_real_transactional_encode_preserves_original_and_backup(tmp_path):
-    from hlsdl.compress import detect_encoders
-
     if "libx265" not in detect_encoders():
         pytest.skip("libx265 indisponível")
     ffmpeg = which("ffmpeg")
@@ -235,3 +240,50 @@ def test_real_transactional_encode_preserves_original_and_backup(tmp_path):
     assert ok, reason
     assert final not in reserved_paths()
     assert not os.listdir(tmp_path / "journals")
+
+@pytest.mark.skipif(
+    which("ffmpeg") is None or which("ffprobe") is None
+    or "libx265" not in detect_encoders(),
+    reason="ffmpeg/ffprobe/libx265 indisponíveis",
+)
+def test_worker_archives_original_in_backup_library(tmp_path):
+    ffmpeg = which("ffmpeg")
+    source = tmp_path / "in.mp4"
+    subprocess.run(
+        [ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+         "-f", "lavfi", "-i", "testsrc=duration=1:size=320x240:rate=15",
+         "-pix_fmt", "yuv420p", "-c:v", "libx264", str(source)],
+        check=True, **popen_kwargs(),
+    )
+    library = tmp_path / "HLS-Backups"
+    settings = CompressionSettings(
+        encoder="software", codec="hevc", container="mp4",
+        quality=30, speed="fast", only_if_smaller=False,
+        replace_original=False, quality_check=False,
+    )
+    worker = CompressionWorker(
+        str(source), settings, "libx265",
+        job_id="archive", journals_dir=str(tmp_path / "journals"),
+        backup_dir=str(library),
+    )
+    events: list = []
+    worker.completed.connect(
+        lambda final, backup, before, after, sha, validation:
+        events.append((final, backup, before, after, sha, validation))
+    )
+    worker.failed.connect(lambda err: events.append(("fail", err)))
+    worker.run()
+
+    assert events and events[0][0] != "fail", events
+    final, backup, _before, after, digest, validation = events[0]
+    assert os.path.exists(final)
+    assert after > 0
+    assert digest and validation == "ok"
+    assert not source.exists()
+    assert backup and os.path.isfile(backup)
+    entries = list_backup_entries(str(library))
+    assert len(entries) == 1
+    assert entries[0]["original"] == str(source)
+    ok, restored = restore_backup_entry(backup)
+    assert ok and os.path.exists(restored)
+    assert not list_backup_entries(str(library))

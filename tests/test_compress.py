@@ -71,6 +71,23 @@ def test_auto_prefers_discrete_gpu_encoders():
     assert resolve_encoder(settings, {"libx264"}, codec="h264") == "libx264"
 
 
+def test_bridge_sets_backup_library_in_output_folder(
+    qapp, tmp_path, fake_deps
+):
+    out = tmp_path / "out"
+    out.mkdir()
+    bridge = Bridge(
+        QueueManager(DownloadModel([]), outdir=str(out)),
+        str(out),
+        settings_path=str(tmp_path / "settings.ini"),
+        state_path=str(tmp_path / "queue.json"),
+        deps=fake_deps,
+        defer_detection=True,
+    )
+    assert bridge.compression.backup_dir == str(out / "HLS-Backups")
+    bridge.shutdown()
+
+
 def test_quality_report_flags_extreme_bitrate_drop():
     source = {
         "streams": [{

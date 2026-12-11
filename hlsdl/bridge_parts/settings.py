@@ -8,7 +8,7 @@ from PySide6.QtCore import Property, Qt, Slot
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QFileDialog
 
-from ..config import BROWSERS, is_portable
+from ..config import BROWSERS, backup_library_dir, is_portable
 from ..deps import YTDLP_VARIANTS
 from ..formats import (
     AUDIO_CONTAINERS,
@@ -250,6 +250,8 @@ class SettingsMixin(BridgeSignals):
             self._output_folder = path
             self.manager.setOutdir(path)
             self.single_manager.setOutdir(path)
+            self.compression.backup_dir = backup_library_dir(path)
+            self.backupLibraryChanged.emit()
             self._save("download/folder", path)
             self.outputFolderChanged.emit(path)
             self.notifyText.emit(self._tr("output_folder", path=path))

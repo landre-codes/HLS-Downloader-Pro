@@ -35,6 +35,7 @@ class BridgeSignals:
     compressionQualityPromptChanged = Signal()
     compressionScanChanged = Signal()
     compressionScanFinished = Signal(object)
+    backupLibraryChanged = Signal()
     sidecarsChanged = Signal(bool)
     updateChanged = Signal()
     updateProgressChanged = Signal(int)
@@ -77,6 +78,7 @@ compressionQsvDevicesChanged = BridgeSignals.compressionQsvDevicesChanged
 compressionQualityPromptChanged = BridgeSignals.compressionQualityPromptChanged
 compressionScanChanged = BridgeSignals.compressionScanChanged
 compressionScanFinished = BridgeSignals.compressionScanFinished
+backupLibraryChanged = BridgeSignals.backupLibraryChanged
 sidecarsChanged = BridgeSignals.sidecarsChanged
 updateChanged = BridgeSignals.updateChanged
 updateProgressChanged = BridgeSignals.updateProgressChanged
@@ -87,5 +89,5 @@ similarityChanged = BridgeSignals.similarityChanged
 recoveryChanged = BridgeSignals.recoveryChanged
 
 __all__ = ["BridgeSignals"] + ['statsChanged', 'notifyText', 'outputFolderChanged', 'darkChanged', 'concurrencyChanged', 'limitRateChanged', 'fragmentsChanged', 'cookiesEnabledChanged', 'cookiesBrowserIndexChanged', 'cookiesFileChanged', 'languageChanged', 'queueActiveChanged', 'queuePausedChanged', 'formatModeChanged', 'qualityChanged', 'containerChanged', 'codecChanged', 'compressLevelChanged', 'namingModeChanged', 'ytdlpVariantChanged', 'lastItemChanged', 'playlistChanged', 'playlistLoadingChanged', 'compressionStatsChanged', 'compressionStateChanged', 'compressionConfigChanged', 'compressionEncodersChanged', 'compressionEffectiveEncoderChanged', 'compressionQsvDevicesChanged', 'compressionQualityPromptChanged',
-    'compressionScanChanged', 'compressionScanFinished', 'sidecarsChanged', 'updateChanged', 'updateProgressChanged', 'depsChanged', 'depsOutput', 'depsInstallFinished', 'similarityChanged', 'recoveryChanged']
+    'compressionScanChanged', 'compressionScanFinished', 'backupLibraryChanged', 'sidecarsChanged', 'updateChanged', 'updateProgressChanged', 'depsChanged', 'depsOutput', 'depsInstallFinished', 'similarityChanged', 'recoveryChanged']
 

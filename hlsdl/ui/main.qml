@@ -306,6 +306,7 @@ ApplicationWindow {
 
     function openBatchOptions() { batchOptionsDialog.open() }
     function openPlaylistImport() { playlistImportDialog.open() }
+    function openBackupLibrary() { backupLibraryDialog.open() }
     function clearPlaylist() {
         playlistModel.clear()
         root.playlistSelCount = 0
@@ -1244,6 +1245,13 @@ ApplicationWindow {
 
     SimilarityDialog {
         id: similarDialog
+        appRoot: root
+        strings: root.strings
+        backend: root.bridgeApi
+    }
+
+    BackupLibraryDialog {
+        id: backupLibraryDialog
         appRoot: root
         strings: root.strings
         backend: root.bridgeApi

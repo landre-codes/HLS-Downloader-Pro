@@ -6,6 +6,21 @@ e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Biblioteca de backups (R12ab)
+
+- **Desmarcado**: o original é movido para `HLS-Backups` na pasta de saída,
+  em vez de ficar ao lado da saída, e pode ser restaurado.
+- **Marcado**: o original e o backup temporário são apagados após validação;
+  não fica cópia na biblioteca.
+- **Biblioteca de backups**: novo diálogo na aba Compressão lista os
+  originais arquivados, mostra o caminho original/tamanho e permite restaurar
+  sem sobrescrever um arquivo existente (usa sufixo `(restored)` quando
+  necessário).
+- **Metadados**: cada backup recebe um `*.hlsdl-backup.json` com origem/data/
+  tamanho; a restauração usa esse vínculo.
+- **Varredura**: pastas `HLS-Backups` e metadados são ignorados ao adicionar
+  mídias para compressão.
+
 ## [1.5.4] - 2026-12-07 — VMAF e bitrate
 
 ### Qualidade e bitrate (R12aa)

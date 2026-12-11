@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import stat
+from pathlib import Path
 
 from hlsdl.downloader import DownloadWorker
 from hlsdl.integrity import (
@@ -13,11 +14,13 @@ from hlsdl.integrity import (
     cleanup_sidecars,
     create_backup,
     install_output,
+    list_backup_entries,
     read_completion,
     recover_journal,
     recover_journals,
     release_output_path,
     reserve_output_path,
+    restore_backup_entry,
     set_sidecars_enabled,
     sha256_file,
     sidecar_path,
@@ -146,6 +149,87 @@ def test_install_output_with_backup_and_completion(tmp_path):
     assert backup and os.path.exists(backup)
     assert open(backup, "rb").read() == b"original"
     assert journal.stage_name == "done"
+
+
+def test_install_output_checked_purges_backup_and_original(tmp_path):
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"original")
+    temp = tmp_path / "encoded.part.mp4"
+    temp.write_bytes(b"encoded")
+    final = tmp_path / "source_hevc.mp4"
+    library = tmp_path / "HLS-Backups"
+    journal = JobJournal.create(
+        str(tmp_path / "journals"), "purge", str(source), str(final), str(temp),
+    )
+    backup = install_output(
+        str(temp), str(final), str(source),
+        replace_original=True,
+        expected_hash=sha256_file(str(temp)),
+        expected_size=os.path.getsize(temp),
+        journal=journal,
+        backup_dir=str(library),
+    )
+    assert backup == ""
+    assert not source.exists()
+    assert final.read_bytes() == b"encoded"
+    assert not list_backup_entries(str(library))
+
+
+def test_install_output_unchecked_archives_and_restores_original(tmp_path):
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"original")
+    temp = tmp_path / "encoded.part.mp4"
+    temp.write_bytes(b"encoded")
+    final = tmp_path / "source_hevc.mp4"
+    library = tmp_path / "HLS-Backups"
+    journal = JobJournal.create(
+        str(tmp_path / "journals"), "archive", str(source), str(final), str(temp),
+    )
+    backup = install_output(
+        str(temp), str(final), str(source),
+        replace_original=False,
+        expected_hash=sha256_file(str(temp)),
+        expected_size=os.path.getsize(temp),
+        journal=journal,
+        backup_dir=str(library),
+    )
+    assert backup and os.path.isfile(backup)
+    assert not source.exists()
+    assert final.read_bytes() == b"encoded"
+    entries = list_backup_entries(str(library))
+    assert len(entries) == 1
+    assert entries[0]["original"] == str(source)
+    ok, destination = restore_backup_entry(backup)
+    assert ok
+    assert Path(destination).read_bytes() == b"original"
+    assert not Path(backup).exists()
+    assert not list_backup_entries(str(library))
+
+
+def test_restore_backup_does_not_overwrite_existing_original(tmp_path):
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"original")
+    temp = tmp_path / "encoded.part.mp4"
+    temp.write_bytes(b"encoded")
+    final = tmp_path / "source_hevc.mp4"
+    library = tmp_path / "HLS-Backups"
+    journal = JobJournal.create(
+        str(tmp_path / "journals"), "restore", str(source), str(final), str(temp),
+    )
+    backup = install_output(
+        str(temp), str(final), str(source),
+        replace_original=False,
+        expected_hash=sha256_file(str(temp)),
+        expected_size=os.path.getsize(temp),
+        journal=journal,
+        backup_dir=str(library),
+    )
+    source.write_bytes(b"new original")
+    ok, destination = restore_backup_entry(backup)
+    assert ok
+    assert destination != str(source)
+    assert Path(destination).read_bytes() == b"original"
+    assert source.read_bytes() == b"new original"
 
 
 def test_install_output_removes_read_only_source(tmp_path):
