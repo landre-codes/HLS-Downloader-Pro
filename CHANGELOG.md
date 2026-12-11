@@ -6,6 +6,8 @@ e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+## [1.5.5] - 2026-12-10 — biblioteca de backups
+
 ### Biblioteca de backups (R12ab)
 
 - **Desmarcado**: o original é movido para `HLS-Backups` na pasta de saída,
