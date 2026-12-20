@@ -6,6 +6,8 @@ e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+## [1.6.1] - 2026-12-20 — fallback por navegador e correções
+
 ### Correções
 
 - **Troca do canal do yt-dlp sem travar a interface**: selecionar Estável,
