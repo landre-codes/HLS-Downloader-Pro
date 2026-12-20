@@ -786,11 +786,25 @@ class HtmlMediaScraper:
         return media.url if media else None
 
 
+def accept_media_candidate(
+    value: str,
+    base_url: str,
+    page_url: str,
+    *,
+    allow_private: bool = False,
+) -> str:
+    """Normaliza e aplica a política de rede a uma URL candidata de mídia."""
+    return HtmlMediaScraper(
+        "", allow_private_redirects=allow_private
+    )._accept_candidate(value, base_url, page_url)
+
+
 __all__ = [
     "DIRECT_MEDIA_RE",
     "HAS_SCRAPER",
     "M3U8_RE",
     "HtmlMediaScraper",
     "ScrapedMedia",
+    "accept_media_candidate",
     "classify_media_url",
 ]

@@ -6,6 +6,28 @@ e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Correções
+
+- **Troca do canal do yt-dlp sem travar a interface**: selecionar Estável,
+  Nightly ou Master não re-executa mais a detecção de todas as ferramentas na
+  thread da GUI; o canal é aplicado na próxima instalação/atualização.
+- **Re-detecção em segundo plano e cache de versões**: o botão de verificar
+  dependências roda fora da thread da GUI e os `--version` das ferramentas
+  ficam em cache por caminho/tamanho/data do arquivo.
+- **Estabilidade da suíte no Windows (PySide6 6.12 / Python 3.12)**: o GC de
+  ciclos envolvendo wrappers do Qt é forçado no teardown dos testes, fora do
+  processamento de eventos, evitando access violation intermitente.
+
+### Fallback final por navegador
+
+- Quando o motor escolhido, o yt-dlp padrão e a raspagem estática falham, o
+  app tenta renderizar a página em um navegador Chromium já instalado pelo
+  usuário (Chrome/Edge/Brave/Chromium), sem baixar navegador embutido.
+- Usa Playwright (Python) ou Puppeteer (Node) já instalados, em contexto
+  limpo/headless, com tempo limite e limite de URLs; as requisições de rede e
+  o DOM renderizado viram candidatos com a mesma política de rede do scraper.
+- Sem driver ou navegador compatível, o fallback é ignorado silenciosamente.
+
 ## [1.6.0] - 2026-12-20 — motores de download e diálogos
 
 ### Motores de download e reconhecimento de mídia

@@ -640,3 +640,97 @@ def test_engine_spec_is_immutable():
         assert "frozen" in type(exc).__name__.lower() or "cannot assign" in str(exc)
     else:  # pragma: no cover
         raise AssertionError("EngineSpec deveria ser imutável")
+
+
+# ------------------------------------------- fallback final por navegador
+def test_run_uses_browser_fallback_when_scraper_finds_nothing(monkeypatch, tmp_path):
+    worker = DownloadWorker("https://site.example/app", str(tmp_path))
+    attempts: list[tuple] = []
+    monkeypatch.setattr(worker, "_run_primary_engine", lambda target: (False, "falhou"))
+    monkeypatch.setattr(worker, "_discover", lambda url: None)
+    browser_media = ScrapedMedia(
+        url="https://cdn.site.example/rendered.m3u8",
+        kind="hls",
+        title="Player JS",
+        candidates=["https://cdn.site.example/rendered.m3u8"],
+        page_url="https://site.example/app",
+    )
+    monkeypatch.setattr(worker, "_discover_with_browser", lambda: browser_media)
+    monkeypatch.setattr(
+        worker, "_run_ytdlp",
+        lambda target, referer=None, engine_key=None: (
+            attempts.append(("ytdlp", target)) or (False, "yt-dlp falhou")
+        ),
+    )
+    monkeypatch.setattr(
+        worker, "_run_ffmpeg",
+        lambda target: (
+            attempts.append(("ffmpeg", target)) or (True, str(tmp_path / "out.mp4"))
+        ),
+    )
+    titles: list[str] = []
+    worker.titleChanged.connect(titles.append)
+    succeeded: list[str] = []
+    monkeypatch.setattr(worker, "_succeed", lambda path: succeeded.append(path))
+    worker.run()
+    assert attempts[0] == ("ytdlp", "https://cdn.site.example/rendered.m3u8")
+    # HLS descoberto pelo navegador também cai para o ffmpeg.
+    assert ("ffmpeg", "https://cdn.site.example/rendered.m3u8") in attempts
+    assert succeeded == [str(tmp_path / "out.mp4")]
+    assert titles == ["Player JS"]
+
+
+def test_run_skips_browser_fallback_when_cancelled(monkeypatch, tmp_path):
+    worker = DownloadWorker("https://site.example/app", str(tmp_path))
+    monkeypatch.setattr(worker, "_run_primary_engine", lambda target: (False, "falhou"))
+
+    def fake_discover(url):
+        worker._cancel = True
+        return None
+
+    monkeypatch.setattr(worker, "_discover", fake_discover)
+    monkeypatch.setattr(
+        worker, "_discover_with_browser",
+        lambda: (_ for _ in ()).throw(AssertionError("não deve abrir navegador")),
+    )
+    cancelled: list[str] = []
+    worker.cancelled.connect(cancelled.append)
+    worker.run()
+    assert cancelled == ["https://site.example/app"]
+
+
+def test_run_browser_fallback_failure_reports_no_stream(monkeypatch, tmp_path):
+    worker = DownloadWorker("https://site.example/app", str(tmp_path))
+    monkeypatch.setattr(worker, "_run_primary_engine", lambda target: (False, "motor falhou"))
+    monkeypatch.setattr(worker, "_discover", lambda url: None)
+    monkeypatch.setattr(worker, "_discover_with_browser", lambda: None)
+    failed: list[tuple] = []
+    worker.failed.connect(lambda url, msg: failed.append((url, msg)))
+    worker.run()
+    assert failed and failed[0][0] == "https://site.example/app"
+    assert "motor falhou" in failed[0][1]
+
+
+def test_attempt_candidates_prefers_http_download_for_direct_media(monkeypatch, tmp_path):
+    worker = DownloadWorker("https://site.example/page", str(tmp_path))
+    calls: list[tuple] = []
+    monkeypatch.setattr(
+        worker, "_run_ytdlp",
+        lambda target, referer=None, engine_key=None: (
+            calls.append(("ytdlp", target)) or (False, "sem yt-dlp")
+        ),
+    )
+    monkeypatch.setattr(
+        worker, "_run_http_download",
+        lambda cand, referer="": (
+            calls.append(("http", cand)) or (True, str(tmp_path / "v.mp4"))
+        ),
+    )
+    ok, path = worker._attempt_candidates(
+        ["https://cdn.site.example/clip.mp4"], None, ""
+    )
+    assert ok and path.endswith("v.mp4")
+    assert calls == [
+        ("ytdlp", "https://cdn.site.example/clip.mp4"),
+        ("http", "https://cdn.site.example/clip.mp4"),
+    ]

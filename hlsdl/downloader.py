@@ -80,6 +80,7 @@ from .netpolicy import (
     sanitize_referer,
     validate_http_url,
 )
+from .services.browser import discover_with_browser
 from .services.procutils import (
     extract_thumbnail,
     probe_duration,
@@ -303,85 +304,55 @@ class DownloadWorker(QObject):
                 self.cancelled.emit(self.url)
                 self.finished.emit()
                 return
-            if not candidate:
-                msg = primary_error or self._t("err_download")
-                self.failed.emit(self.url, self._t("err_no_stream", msg=msg))
-                self.finished.emit()
-                return
 
-            # ---- Tenta o candidato principal e alternativas raspadas ----
-            candidates = [candidate]
-            for extra in (media.candidates if media else []) or []:
-                if extra and extra not in candidates:
-                    candidates.append(extra)
             last_error = primary_error
-            for index, cand in enumerate(candidates[:4]):
-                if self._cancel:
-                    break
-                try:
-                    validate_http_url(cand)
-                except UrlPolicyError as exc:
-                    log.warning(
-                        "scraper: candidato %d rejeitado (%s)", index, exc.reason
-                    )
-                    continue
-                referer = referer_for(cand, self.url)
-                ok2, result2 = self._run_ytdlp(
-                    cand, referer=referer, engine_key=DEFAULT_ENGINE
-                )
-                log.info(
-                    "yt-dlp no candidato %d: ok=%s result=%r", index, ok2, result2
-                )
+            found_any = False
+            if candidate:
+                found_any = True
+                # ---- Tenta o candidato principal e alternativas raspadas ----
+                candidates = [candidate]
+                for extra in (media.candidates if media else []) or []:
+                    if extra and extra not in candidates:
+                        candidates.append(extra)
+                ok2, last_error = self._attempt_candidates(candidates, media, last_error)
                 if ok2:
-                    self._succeed(result2)
+                    self._succeed(last_error)
                     return
                 if self._cancel:
-                    break
-                if isinstance(result2, str) and result2:
-                    last_error = result2
-                kind_info = classify_media_url(cand)
-                kind = (
-                    kind_info[0] if kind_info
-                    else (media.kind if media and cand == media.url else "")
-                )
-                is_manifest = (
-                    kind in ("hls", "dash")
-                    or ".m3u8" in cand.lower()
-                    or ".mpd" in cand.lower()
-                )
-                if is_manifest and self.use_ffmpeg_hls:
-                    ok3, result3 = self._run_ffmpeg(cand)
+                    self.cancelled.emit(self.url)
+                    self.finished.emit()
+                    return
+
+            # ---- Fallback final: renderiza a página no navegador do sistema ----
+            if not self._cancel:
+                browser_media = self._discover_with_browser()
+                if browser_media and browser_media.url:
+                    found_any = True
                     log.info(
-                        "ffmpeg fallback (%d): ok=%s result=%r", index, ok3, result3
+                        "navegador: candidate=%r (%d candidato(s))",
+                        browser_media.url, len(browser_media.candidates),
                     )
-                    if ok3:
-                        self._succeed(result3)
-                        return
-                    if self._cancel:
-                        break
-                    if isinstance(result3, str) and result3:
-                        last_error = (
-                            f"{last_error} | ffmpeg: {result3}"
-                            if last_error else result3
-                        )
-                elif kind in ("video", "audio"):
-                    ok4, result4 = self._run_http_download(cand, referer=referer)
-                    log.info(
-                        "download direto (%d): ok=%s result=%r", index, ok4, result4
+                    self._discovered = browser_media
+                    self._apply_scraped_metadata(browser_media)
+                    browser_candidates = list(browser_media.candidates or [])
+                    if browser_media.url not in browser_candidates:
+                        browser_candidates.insert(0, browser_media.url)
+                    ok3b, last_error = self._attempt_candidates(
+                        browser_candidates, browser_media, last_error
                     )
-                    if ok4:
-                        self._succeed(result4)
+                    if ok3b:
+                        self._succeed(last_error)
                         return
-                    if self._cancel:
-                        break
-                    if isinstance(result4, str) and result4:
-                        last_error = result4
 
             if self._cancel:
                 self.cancelled.emit(self.url)
                 self.finished.emit()
                 return
-            self.failed.emit(self.url, last_error or self._t("err_download"))
+            if not found_any:
+                msg = primary_error or self._t("err_download")
+                self.failed.emit(self.url, self._t("err_no_stream", msg=msg))
+            else:
+                self.failed.emit(self.url, last_error or self._t("err_download"))
             self.finished.emit()
         except Exception as exc:  # erro inesperado não pode matar a thread
             log.exception("erro inesperado no worker")
@@ -430,6 +401,84 @@ class DownloadWorker(QObject):
             log.exception("scraper falhou")
             self._discovered = None
         return self._discovered
+
+    def _discover_with_browser(self) -> ScrapedMedia | None:
+        """Fallback final: renderiza a página no navegador do sistema."""
+        try:
+            return discover_with_browser(self.url, user_agent=USER_AGENT)
+        except Exception:
+            log.exception("fallback de navegador falhou")
+            return None
+
+    def _attempt_candidates(
+        self,
+        candidates: list[str],
+        media: ScrapedMedia | None,
+        last_error: str,
+    ) -> tuple[bool, str]:
+        """Tenta cada candidato (yt-dlp → ffmpeg/HTTP direto) até um funcionar.
+
+        Retorna ``(True, caminho)`` no primeiro sucesso ou ``(False, erro)``.
+        """
+        for index, cand in enumerate(candidates[:4]):
+            if self._cancel:
+                break
+            try:
+                validate_http_url(cand)
+            except UrlPolicyError as exc:
+                log.warning(
+                    "scraper: candidato %d rejeitado (%s)", index, exc.reason
+                )
+                continue
+            referer = referer_for(cand, self.url)
+            ok2, result2 = self._run_ytdlp(
+                cand, referer=referer, engine_key=DEFAULT_ENGINE
+            )
+            log.info(
+                "yt-dlp no candidato %d: ok=%s result=%r", index, ok2, result2
+            )
+            if ok2:
+                return True, result2
+            if self._cancel:
+                break
+            if isinstance(result2, str) and result2:
+                last_error = result2
+            kind_info = classify_media_url(cand)
+            kind = (
+                kind_info[0] if kind_info
+                else (media.kind if media and cand == media.url else "")
+            )
+            is_manifest = (
+                kind in ("hls", "dash")
+                or ".m3u8" in cand.lower()
+                or ".mpd" in cand.lower()
+            )
+            if is_manifest and self.use_ffmpeg_hls:
+                ok3, result3 = self._run_ffmpeg(cand)
+                log.info(
+                    "ffmpeg fallback (%d): ok=%s result=%r", index, ok3, result3
+                )
+                if ok3:
+                    return True, result3
+                if self._cancel:
+                    break
+                if isinstance(result3, str) and result3:
+                    last_error = (
+                        f"{last_error} | ffmpeg: {result3}"
+                        if last_error else result3
+                    )
+            elif kind in ("video", "audio"):
+                ok4, result4 = self._run_http_download(cand, referer=referer)
+                log.info(
+                    "download direto (%d): ok=%s result=%r", index, ok4, result4
+                )
+                if ok4:
+                    return True, result4
+                if self._cancel:
+                    break
+                if isinstance(result4, str) and result4:
+                    last_error = result4
+        return False, last_error
 
     def _apply_scraped_metadata(self, media: ScrapedMedia) -> None:
         """Exibe título/miniatura da página antes do arquivo existir."""

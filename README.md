@@ -26,7 +26,7 @@ Downloader de vídeos (HLS / m3u8) com interface **Qt Quick (QML) + Material Des
 - **Aba Sobre**: versão, atualizações, licença GPLv3, repositório, issues e atalhos para logs/pasta de saída
 - **Termos técnicos**: codec, bitrate, container, preset, stream, playlist, checksum, encoder e afins permanecem em inglês para manter a nomenclatura da indústria
 - Baixa vídeos de URLs de playlist `.m3u8` e links de vídeo diretos
-- Fluxo de engenharia em camadas: **motor escolhido** (`yt-dlp` e variantes `yt-dlp-nightly`/`yt-dlp-aria2c`/`yt-dlp-ffmpeg`, `gallery-dl`, `you-get`, `get-sauce`, `svtplay-dl`, `aria2c`, `wget` ou comando próprio) → `yt-dlp` padrão como fallback → raspagem do HTML (`requests` + `BeautifulSoup`: Open Graph/Twitter, JSON-LD, JSON de player, `<video>/<source>`, `data-*`, base64, caminhos relativos e iframes) → `ffmpeg` (HLS/DASH) ou download HTTP direto
+- Fluxo de engenharia em camadas: **motor escolhido** (`yt-dlp` e variantes `yt-dlp-nightly`/`yt-dlp-aria2c`/`yt-dlp-ffmpeg`, `gallery-dl`, `you-get`, `get-sauce`, `svtplay-dl`, `aria2c`, `wget` ou comando próprio) → `yt-dlp` padrão como fallback → raspagem do HTML (`requests` + `BeautifulSoup`: Open Graph/Twitter, JSON-LD, JSON de player, `<video>/<source>`, `data-*`, base64, caminhos relativos e iframes) → `ffmpeg` (HLS/DASH) ou download HTTP direto → **fallback final por navegador do sistema** (Playwright/Puppeteer opcionais, sem navegador embutido)
 - **Motor de download configurável**: em **Configurações → Downloads** você escolhe o motor; se ele falhar, o app tenta automaticamente o yt-dlp padrão e depois a raspagem/ffmpeg. O motor `custom` aceita um comando próprio com `{url}`, `{outdir}`, `{cookies}` e `{referer}`
 - **Gerenciador de dependências**: detecta `yt-dlp`, `ffmpeg`, `requests`, `beautifulsoup4`, `PySide6` e os motores opcionais (`aria2c`, `wget`, `gallery-dl`, `you-get`, `get-sauce`, `svtplay-dl`) e permite **instalar/atualizar** direto na aba Configurações → Dependências (com confirmação), incluindo a escolha do **canal do yt-dlp** (Estável / Nightly / Master)
 - **Rede amigável ao WiFi**: limite de velocidade (`--limit-rate`) e conexões por download (`--concurrent-fragments`) configuráveis — evita derrubar o WiFi de roteadores domésticos em downloads pesados
@@ -54,6 +54,7 @@ Downloader de vídeos (HLS / m3u8) com interface **Qt Quick (QML) + Material Des
 - ffmpeg (fallback + miniaturas)
 - requests + beautifulsoup4 (opcionais em runtime; incluídas nas dependências pip e no build empacotado para habilitar o fallback de raspagem)
 - Motores opcionais: `aria2c`, `wget`, `gallery-dl`, `you-get`, `get-sauce` e `svtplay-dl` (detectados/instalados em Configurações → Dependências)
+- Fallback por navegador (opcional): Playwright para Python **ou** Puppeteer/Puppeteer-Core para Node, usando um Chrome/Edge/Brave/Chromium já instalado (nenhum navegador é baixado pelo app)
 
 Todas podem ser instaladas pelo próprio app (Configurações → Dependências).
 
@@ -202,6 +203,26 @@ versão e botões **Instalar/Atualizar** — sem exigir conhecimento de Python:
 
 Na primeira execução, se faltar algo obrigatório, o app **pergunta** se deseja
 instalar agora (e não volta a perguntar depois que você escolhe "continuar").
+
+### Fallback por navegador (opcional)
+
+Quando o motor escolhido, o `yt-dlp` padrão e a raspagem estática não encontram
+mídia, o app pode renderizar a página em um navegador Chromium **já instalado**
+(Chrome, Edge, Brave, Chromium ou Vivaldi; no Windows tenta primeiro o
+navegador padrão do usuário) em modo headless, com contexto limpo (sem o perfil
+nem os cookies do navegador) e tempo limitado. As requisições de rede e o DOM
+renderizado viram candidatos para o fluxo normal (`yt-dlp` → `ffmpeg` → HTTP
+direto).
+
+Requer um driver já instalado no ambiente:
+
+- **Playwright (Python)**: `pip install playwright` — o app usa
+  `executable_path` do navegador do sistema e **não** roda
+  `playwright install` (nada de navegador embutido);
+- **ou Puppeteer (Node)**: `npm install -g puppeteer-core` (ou `puppeteer`)
+  com `node` no PATH.
+
+Sem driver ou navegador compatível, o fallback é ignorado sem erro.
 
 ## Modo portátil
 
@@ -422,7 +443,7 @@ python scripts/dev/layout_debug.py       # dump da geometria do layout
 | `hlsdl/jobs.py` | Ciclo de vida compartilhado de QThreads |
 | `hlsdl/persistence.py`, `hlsdl/cli.py` | Fila persistente e automação headless |
 | `hlsdl/naming.py`, `hlsdl/urlutils.py` | Nomes de arquivo e URLs |
-| `hlsdl/services/` | Scraper HTML e utilitários de processo/ffmpeg |
+| `hlsdl/services/` | Scraper HTML, fallback por navegador (Playwright/Puppeteer) e utilitários de processo/ffmpeg |
 | `hlsdl/diagnostics.py`, `diagnostico.py` | Relatório de ambiente, telas, escala, ferramentas e encoders |
 | `hlsdl/exporter.py`, `exportar.py` | Pacotes de código-fonte/portátil e `SHA256SUMS.txt` |
 | `hlsdl/ui/main.qml` | Shell da janela: título, abas, atalhos, drop zone e tema |
