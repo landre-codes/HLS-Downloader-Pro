@@ -138,6 +138,7 @@ def test_bridge_clear_local_data_removes_selected_items(qapp, tmp_path, fake_dep
         deps=fake_deps,
         defer_detection=True,
     )
+    bridge.setLanguage("pt")
     finished = make_download_item(1, "https://site.example/1")
     finished["status"] = Status.DONE
     manager.model.add(finished)
@@ -193,6 +194,7 @@ def test_bridge_clear_local_data_blocked_while_active(qapp, tmp_path, fake_deps)
         deps=fake_deps,
         defer_detection=True,
     )
+    bridge.setLanguage("pt")
     bridge._queue_active = True
     messages: list[str] = []
     bridge.notifyText.connect(messages.append)

@@ -6,6 +6,14 @@ e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+## [1.8.1] - 2026-12-20 — correção de testes em locale EN
+
+### Correções
+
+- **Testes de privacidade**: os testes de `clearLocalData` agora fixam o
+  idioma em `pt` antes de inspecionar mensagens, passando também em runners
+  Windows com locale inglês (CI).
+
 ## [1.8.0] - 2026-12-20 — controles de privacidade
 
 ### Melhorias de privacidade
