@@ -6,6 +6,8 @@ e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+## [1.6.0] - 2026-12-20 — motores de download e diálogos
+
 ### Motores de download e reconhecimento de mídia
 
 - **Motores selecionáveis** (Configurações → Downloads): `yt-dlp` (padrão),
