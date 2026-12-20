@@ -72,7 +72,11 @@ class DependenciesMixin(BridgeSignals):
 
     @Slot()
     def refreshDependencies(self) -> None:
-        self.deps.check_all()
+        refresh = getattr(self.deps, "refresh", None)
+        if callable(refresh):
+            refresh()
+        else:
+            self.deps.check_all()
 
     @Slot()
     def installMissingDependencies(self) -> None:

@@ -448,3 +448,63 @@ def test_extract_members_ignores_traversal_and_unwanted(tmp_path):
     assert found == {"get-sauce.exe"}
     assert (target / "get-sauce.exe").read_bytes() == b"OK"
     assert not (tmp_path.parent / "evil").exists()
+
+
+def test_set_variant_does_not_recheck_synchronously(qapp, monkeypatch):
+    manager = deps.DependencyManager()
+
+    def forbidden():
+        raise AssertionError("trocar o canal não pode rodar check_all síncrono")
+
+    monkeypatch.setattr(manager, "check_all", forbidden)
+    manager.set_variant("nightly")
+    assert manager.variant == "nightly"
+    manager.set_variant("invalido")
+    assert manager.variant == "nightly"
+    assert manager._ytdlp_base_url() == deps.YTDLP_CHANNELS["nightly"]
+
+
+def test_binary_version_caches_by_file_identity(tmp_path, monkeypatch):
+    tool = tmp_path / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg")
+    tool.write_bytes(b"v1")
+    calls: list[list[str]] = []
+
+    class _Out:
+        stdout = "ffmpeg version 7.1.2 Copyright (c) 2000-2026\n"
+        stderr = ""
+
+    def fake_run(cmd, **kwargs):
+        calls.append(list(cmd))
+        return _Out()
+
+    monkeypatch.setattr(deps.subprocess, "run", fake_run)
+    deps._BINARY_VERSION_CACHE.clear()
+    spec = _spec("ffmpeg")
+    assert deps._binary_version(spec, str(tool)) == "7.1.2"
+    assert deps._binary_version(spec, str(tool)) == "7.1.2"
+    assert len(calls) == 1
+    tool.write_bytes(b"v2-longer")
+    os.utime(tool, ns=(1_000_000_000, 2_000_000_000))
+    assert deps._binary_version(spec, str(tool)) == "7.1.2"
+    assert len(calls) == 2
+
+
+def test_refresh_runs_check_all_outside_gui_thread(qapp, monkeypatch):
+    from tests.conftest import process_until
+
+    manager = deps.DependencyManager()
+    items = [{"key": "ytdlp", "name": "yt-dlp", "found": True, "required": True}]
+    seen_threads: list[int] = []
+
+    def fake_detect_all():
+        seen_threads.append(threading.get_ident())
+        return items
+
+    monkeypatch.setattr(manager, "_detect_all", fake_detect_all)
+    checked: list = []
+    manager.checked.connect(checked.append)
+    assert manager.refresh() is True
+    assert process_until(qapp, lambda: bool(checked), timeout=5)
+    assert seen_threads and seen_threads[0] != threading.get_ident()
+    assert checked == [items]
+    manager.shutdown(timeout=2)

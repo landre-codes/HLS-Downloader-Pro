@@ -316,9 +316,21 @@ def _binary_path(spec: ToolSpec) -> str:
     return ""
 
 
+_BINARY_VERSION_CACHE: dict[tuple, str] = {}
+
+
 def _binary_version(spec: ToolSpec, path: str) -> str:
     if not path:
         return ""
+    cache_key = None
+    try:
+        stat = os.stat(path)
+        cache_key = (spec.key, path, stat.st_mtime_ns, stat.st_size)
+    except OSError:
+        cache_key = None
+    if cache_key is not None and cache_key in _BINARY_VERSION_CACHE:
+        return _BINARY_VERSION_CACHE[cache_key]
+    version = ""
     try:
         if spec.key == "ffmpeg":
             out = subprocess.run(
@@ -327,7 +339,7 @@ def _binary_version(spec: ToolSpec, path: str) -> str:
             )
             lines = (out.stdout or "").splitlines()
             if lines:
-                return lines[0].replace("ffmpeg version ", "").split(" ")[0]
+                version = lines[0].replace("ffmpeg version ", "").split(" ")[0]
         elif spec.key == "getsauce":
             out = subprocess.run(
                 [path, "-v"], capture_output=True, text=True, timeout=10,
@@ -337,17 +349,19 @@ def _binary_version(spec: ToolSpec, path: str) -> str:
             for line in text.splitlines():
                 cleaned = line.strip()
                 if cleaned:
-                    return cleaned[:60]
-            return ""
+                    version = cleaned[:60]
+                    break
         else:
             out = subprocess.run(
                 [path, "--version"], capture_output=True, text=True, timeout=10,
                 encoding="utf-8", errors="replace", **popen_kwargs(),
             )
-            return (out.stdout or "").splitlines()[0].strip()
+            version = (out.stdout or "").splitlines()[0].strip()
     except Exception:
         return ""
-    return ""
+    if cache_key is not None and version:
+        _BINARY_VERSION_CACHE[cache_key] = version
+    return version
 
 
 def _ffmpeg_package_command() -> list[str] | None:
@@ -493,6 +507,8 @@ class DependencyManager(QObject):
         self._cancel = False
         self._proc = None
         self._thread: threading.Thread | None = None
+        self._checking = False
+        self._check_thread: threading.Thread | None = None
         self._closing = False
         self.variant = "stable"  # canal do yt-dlp: stable | nightly | master
         self._translator: Callable[..., str] | None = None
@@ -509,9 +525,13 @@ class DependencyManager(QObject):
         return tr("pt", key, **kw)
 
     def set_variant(self, variant: str) -> None:
+        """Troca o canal do yt-dlp sem re-detectar (não muda o que está instalado).
+
+        Re-detectar aqui rodava ``--version`` de todas as ferramentas na
+        thread da GUI e causava atraso perceptível ao trocar o canal.
+        """
         if variant in YTDLP_VARIANTS and variant != self.variant:
             self.variant = variant
-            self.check_all()
 
     def _ytdlp_base_url(self) -> str:
         return YTDLP_CHANNELS.get(self.variant, YTDLP_RELEASE)
@@ -582,10 +602,35 @@ class DependencyManager(QObject):
         status.updateable = status.found and status.installable
         return status
 
+    def _detect_all(self) -> list[dict]:
+        return [self.detect(spec).to_dict() for spec in SPECS]
+
     def check_all(self) -> list[dict]:
-        result = [self.detect(spec).to_dict() for spec in SPECS]
+        result = self._detect_all()
         self.checked.emit(result)
         return result
+
+    def refresh(self) -> bool:
+        """Re-executa ``check_all`` em segundo plano (sem travar a GUI)."""
+        if self._checking or self._closing:
+            return False
+        self._checking = True
+        self._check_thread = threading.Thread(
+            target=self._run_check, name="hlsdl-deps-check", daemon=True
+        )
+        self._check_thread.start()
+        return True
+
+    def _run_check(self) -> None:
+        try:
+            result = self._detect_all()
+            if not self._closing:
+                self.checked.emit(result)
+        except Exception:
+            log.exception("falha ao re-detectar dependências")
+        finally:
+            self._checking = False
+            self._check_thread = None
 
     def essentials_present(self) -> bool:
         return not self.missing_required()
@@ -720,13 +765,16 @@ class DependencyManager(QObject):
         terminate_tree(self._proc)
 
     def shutdown(self, timeout: float = 3.0) -> None:
-        """Cancela e aguarda a thread de instalação antes do teardown do Qt."""
+        """Cancela e aguarda as threads auxiliares antes do teardown do Qt."""
         self._closing = True
         self.cancel()
-        thread = self._thread
-        if thread is not None and thread.is_alive() and thread is not threading.current_thread():
-            thread.join(timeout=max(0.0, timeout))
-        self._thread = None
+        current = threading.current_thread()
+        for attr in ("_thread", "_check_thread"):
+            thread = getattr(self, attr)
+            if thread is not None and thread.is_alive() and thread is not current:
+                thread.join(timeout=max(0.0, timeout))
+            setattr(self, attr, None)
+        self._checking = False
 
     # -------------------------------------------------------------- download
     def _fetch_text(self, url: str, timeout: int = 30) -> str:
