@@ -6,6 +6,8 @@ e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+## [1.8.0] - 2026-12-20 — controles de privacidade
+
 ### Melhorias de privacidade
 
 - **Nível de log configurável**: Configurações → Privacidade e dados permite
