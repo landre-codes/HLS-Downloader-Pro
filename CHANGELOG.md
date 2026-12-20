@@ -6,6 +6,14 @@ e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+## [1.7.1] - 2026-12-20 — documentos legais nos pacotes
+
+### Correções
+
+- **Pacote portátil e Linux**: os artefatos gerados pelo CI agora incluem
+  `TERMS_OF_USE.md` e `PRIVACY.md` (além do instalador Windows, que já os
+  trazia). Teste de regressão verifica os blocos de empacotamento do CI.
+
 ## [1.7.0] - 2026-12-20 — fallback instalável, consentimento e privacidade
 
 ### Fallback por navegador e privacidade

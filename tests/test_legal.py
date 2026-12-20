@@ -114,6 +114,17 @@ def test_main_opens_consent_on_first_run_and_about_reopens_it():
     assert 'iconPath("shield")' in about
 
 
+def test_ci_packages_include_legal_documents():
+    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    for start, end in (
+        ("- name: Package release archive", "- name: Generate signed release manifest (Linux)"),
+        ("- name: Build portable ZIP", "- name: Build installer (Inno Setup)"),
+    ):
+        block = workflow.split(start, 1)[1].split(end, 1)[0]
+        for doc in LEGAL_DOCUMENTS:
+            assert doc in block, f"{doc} ausente em {start}"
+
+
 # ---------------------------------------------------------- runtime QML
 def _pump(qapp, rounds: int = 30) -> None:
     import time

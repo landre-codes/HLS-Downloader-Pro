@@ -198,7 +198,8 @@ jobs:
           mkdir -p package/HLS-Downloader-Pro-linux-x86_64
           cp -r LICENSES package/HLS-Downloader-Pro-linux-x86_64/
           cp dist/HLS-Downloader-Pro README.md requirements.txt \
-             install-desktop.sh icon.svg LICENSE THIRD_PARTY_NOTICES.md CHANGELOG.md \
+             install-desktop.sh icon.svg LICENSE THIRD_PARTY_NOTICES.md \
+             TERMS_OF_USE.md PRIVACY.md CHANGELOG.md \
              package/HLS-Downloader-Pro-linux-x86_64/
           tar -czf HLS-Downloader-Pro-linux-x86_64.tar.gz -C package .
           version=$(python -c "import hlsdl; print(hlsdl.__version__)")
@@ -312,7 +313,7 @@ jobs:
           New-Item -ItemType Directory -Force "dist\portable" | Out-Null
           Copy-Item -Recurse -Force "dist\HLS-Downloader-Pro" "dist\portable\HLS-Downloader-Pro"
           New-Item -ItemType File -Path "dist\portable\HLS-Downloader-Pro\portable.flag" | Out-Null
-          Copy-Item README.md, LICENSE, THIRD_PARTY_NOTICES.md, CHANGELOG.md "dist\portable\HLS-Downloader-Pro\"
+          Copy-Item README.md, LICENSE, THIRD_PARTY_NOTICES.md, TERMS_OF_USE.md, PRIVACY.md, CHANGELOG.md "dist\portable\HLS-Downloader-Pro\"
           Copy-Item -Recurse LICENSES "dist\portable\HLS-Downloader-Pro\"
           Compress-Archive -Path "dist\portable\HLS-Downloader-Pro" -DestinationPath "HLS-Downloader-Pro-$version-portable-win64.zip" -Force
       - name: Build installer (Inno Setup)
