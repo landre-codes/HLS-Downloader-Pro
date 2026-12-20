@@ -43,6 +43,12 @@ from PySide6.QtCore import QObject, Signal
 
 from . import config
 from .engines import find_tool_binary
+from .services.nodejs import (
+    node_executable,
+    npm_cli_argv,
+    puppeteer_install_dir,
+    puppeteer_resolve,
+)
 from .services.procutils import popen_kwargs, spawn_kwargs, terminate_tree, wait_or_kill
 
 log = logging.getLogger("hlsdl")
@@ -233,6 +239,11 @@ SPECS: list[ToolSpec] = [
     ToolSpec("svtplay-dl", "svtplay-dl", "cli", module="svtplay_dl", dist="svtplay-dl",
              bins=("svtplay-dl",), required=False,
              description="Motor alternativo para emissoras e streaming"),
+    ToolSpec("playwright", "playwright", "pip", module="playwright", dist="playwright",
+             required=False,
+             description="Fallback por navegador (Playwright; usa navegador do sistema)"),
+    ToolSpec("puppeteer", "puppeteer-core", "puppeteer", required=False,
+             description="Fallback por navegador via Node.js/Puppeteer (requer Node.js/npm)"),
     ToolSpec("requests", "requests", "pip", module="requests", dist="requests", required=False,
              description="Raspagem do HTML (fallback)"),
     ToolSpec("bs4", "beautifulsoup4", "pip", module="bs4", dist="beautifulsoup4", required=False,
@@ -474,6 +485,12 @@ def _strategy(spec: ToolSpec, variant: str = "stable") -> str:
         return "download" if _can_download_ffmpeg() else "none"
     if spec.key == "getsauce":
         return "download" if _getsauce_platform_key() in GETSAUCE_ASSET_SUFFIXES else "none"
+    if spec.key == "puppeteer":
+        # puppeteer-core é JS puro (~5 MiB) instalado por usuário via npm;
+        # requer Node.js/npm já presentes na máquina.
+        if node_executable() and npm_cli_argv():
+            return "npm"
+        return "none"
     if spec.kind == "cli":
         # Ferramentas Python opcionais: instaláveis via pip em dev; em build
         # empacotado só são detectadas se o usuário já tiver o binário.
@@ -582,6 +599,13 @@ class DependencyManager(QObject):
             status.path = path
             if path:
                 status.version = _binary_version(spec, path)
+        elif spec.kind == "puppeteer":
+            node = node_executable()
+            pkg, version = puppeteer_resolve()
+            status.found = bool(node and pkg)
+            status.path = pkg
+            if status.found:
+                status.version = version
         else:
             path = _binary_path(spec)
             status.found = bool(path)
@@ -598,7 +622,7 @@ class DependencyManager(QObject):
             status.updateable = False
             return status
         status.strategy = strategy
-        status.installable = strategy in ("download", "package", "pip")
+        status.installable = strategy in ("download", "package", "pip", "npm")
         status.updateable = status.found and status.installable
         return status
 
@@ -666,6 +690,8 @@ class DependencyManager(QObject):
             # Never replace the running Qt toolkit in-process.
             return None
         strategy = _strategy(spec, self.variant)
+        if strategy == "npm":
+            return self._install_puppeteer
         if strategy == "download":
             if spec.key == "ytdlp":
                 return self._install_ytdlp
@@ -714,6 +740,36 @@ class DependencyManager(QObject):
                 return False
             self.installOutput.emit(self._tr("dep_log_trying_next_package"))
         return False
+
+    def _install_puppeteer(self) -> bool:
+        """Instala ``puppeteer-core`` em ``<tools_dir>/node`` via npm local.
+
+        Não requer administrador nem instalação global: o pacote fica na pasta
+        de ferramentas do app e é encontrado pela sondagem via ``NODE_PATH``.
+        Nenhum navegador é baixado (``puppeteer-core`` usa o navegador do SO).
+        """
+        argv = npm_cli_argv()
+        if not argv:
+            self.installOutput.emit(
+                self._tr("dep_log_executable_missing", cmd="npm")
+            )
+            return False
+        target = puppeteer_install_dir()
+        os.makedirs(target, exist_ok=True)
+        cmd = list(argv) + [
+            "install", "--prefix", target, "--no-audit", "--no-fund",
+            "--loglevel=error", "--save", "puppeteer-core",
+        ]
+        if not self._run_install(cmd):
+            self.installOutput.emit(
+                self._tr("dep_log_install_failed", name="puppeteer-core")
+            )
+            return False
+        node_modules = os.path.join(target, "node_modules")
+        self.installOutput.emit(
+            self._tr("dep_log_installed", name="puppeteer-core", path=node_modules)
+        )
+        return True
 
     def _run_job(self, key: str, name: str, job) -> None:
         ok = False

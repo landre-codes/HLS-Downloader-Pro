@@ -5,6 +5,9 @@ requests>=2.31.0
 beautifulsoup4>=4.12.0
 blake3>=0.4.0
 cryptography>=42.0.0
+# Fallback por navegador do sistema (sem navegador embutido; o driver não
+# baixa navegadores — usa Chrome/Edge/Brave/Chromium já instalados).
+playwright>=1.45.0
 
 # Ferramentas de desenvolvimento (instale com: pip install -e ".[dev]"):
 #   pytest, ruff, mypy  — ver pyproject.toml

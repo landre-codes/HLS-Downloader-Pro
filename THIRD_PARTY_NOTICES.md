@@ -11,8 +11,16 @@ Ele utiliza as bibliotecas abaixo, cada uma com sua própria licença.
 | **Qt 6** | LGPLv3 / GPLv3 / comercial | Framework de UI |
 | **requests** | Apache-2.0 | Raspagem HTML (fallback) |
 | **beautifulsoup4** | MIT | Parsing HTML (fallback) |
+| **Playwright** | Apache-2.0 | Fallback por navegador (driver Python/Node; **não** inclui navegadores — usa o navegador do sistema) |
+| **greenlet** | MIT AND PSF-2.0 | Dependência do Playwright |
+| **Node.js** (runtime embutido no driver do Playwright) | MIT | Executa o driver do Playwright |
 | **Python** | PSF License | Runtime |
 | **PyInstaller** | GPLv2 ou posterior com exceção de bootloader | O executável inclui o bootloader |
+
+O Playwright é distribuído sob Apache-2.0 (texto em `LICENSES/Apache-2.0.txt`);
+o pacote `playwright-core` embutido no driver mantém seus próprios avisos de
+terceiros (`playwright/driver/package/ThirdPartyNotices.txt`). Nenhum
+navegador Chromium é baixado ou redistribuído pelo aplicativo.
 
 PySide6 e Qt são utilizados pelo aplicativo e incluídos nas distribuições
 empacotadas. Cada release deve ser auditada quanto aos módulos Qt efetivamente
@@ -41,6 +49,13 @@ baixá-las a pedido do usuário, na pasta de ferramentas do próprio app:
 |---|---|---|
 | **yt-dlp** | Unlicense | Binário oficial baixado do GitHub |
 | **ffmpeg / ffprobe** | GPLv3 ou LGPLv2.1+ (depende do build) | Builds do Gyan/johnvansickle/evermeet; o usuário escolhe instalar |
+| **gallery-dl** | GPL-2.0-only | Instalado via pip (desenvolvimento) ou detectado no PATH |
+| **you-get** | MIT | Instalado via pip (desenvolvimento) ou detectado no PATH |
+| **get-sauce** | MIT | Binário oficial do GitHub com verificação SHA-256 |
+| **svtplay-dl** | MIT | Instalado via pip (desenvolvimento) ou detectado no PATH |
+| **aria2c** | GPL-2.0-or-later | Instalado pelo gerenciador de pacotes do sistema |
+| **wget** | GPL-3.0-or-later | Instalado pelo gerenciador de pacotes do sistema |
+| **puppeteer-core** (npm) | Apache-2.0 | Opcional, instalado na pasta de ferramentas do app via npm; requer Node.js (MIT) já instalado |
 
 Caso você redistribua builds do ffmpeg junto com o aplicativo, as obrigações
 da licença correspondente (GPL/LGPL) passam a se aplicar à sua distribuição.

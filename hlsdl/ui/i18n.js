@@ -6655,6 +6655,191 @@ var extraEngines = {
     },
 }
 
+var extraLegal = {
+    "pt": {
+        legal_title: "Termos de uso e privacidade",
+        legal_subtitle: "Leia e aceite para continuar",
+        legal_terms_title: "Termos de uso",
+        legal_terms_body: "O HLS Downloader Pro é software livre (GPLv3), fornecido no estado em que se encontra, sem garantias.\n\n• Use apenas para baixar conteúdo que você tem direito de acessar ou autorização para salvar.\n• Respeite direitos autorais, os termos dos sites e a legislação aplicável.\n• Não contorne DRM, paywalls, autenticação ou limites técnicos; o app não remove DRM.\n• Ferramentas de terceiros (yt-dlp, ffmpeg, gallery-dl, Playwright etc.) têm licenças e termos próprios.\n• Você é responsável pelo uso que faz dos arquivos baixados.",
+        legal_privacy_title: "Aviso de privacidade",
+        legal_privacy_body: "Sem telemetria, sem conta e sem envio de dados de uso ao desenvolvedor: configurações, fila, catálogo e logs ficam no seu computador.\n\n• Conexões ocorrem apenas com os sites que você baixar, fontes oficiais de ferramentas e o GitHub quando você verificar atualizações.\n• Tokens de URLs, cookies e cabeçalhos de autorização são redigidos nos logs; o Referer fica restrito à mesma origem.\n• Cookies só são usados se você habilitar; o fallback por navegador usa perfil limpo e efêmero, sem os seus dados do navegador.\n• Os dados locais não são criptografados pelo app: proteja sua conta e seu cookies.txt com o sistema operacional.",
+        legal_accept_check: "Li e aceito os Termos de uso e o Aviso de privacidade.",
+        legal_accept_button: "Aceitar e continuar",
+        legal_decline_button: "Recusar e sair",
+        legal_close_button: "Fechar",
+        legal_about_button: "Termos e privacidade",
+        dep_needs_node: "Requer Node.js/npm"
+    },
+    "pt_pt": {
+        legal_title: "Termos de utilização e privacidade",
+        legal_subtitle: "Leia e aceite para continuar",
+        legal_terms_title: "Termos de utilização",
+        legal_terms_body: "O HLS Downloader Pro é software livre (GPLv3), fornecido no estado em que se encontra, sem garantias.\n\n• Utilize apenas para transferir conteúdo a que tem direito de aceder ou autorização para guardar.\n• Respeite direitos de autor, os termos dos sites e a legislação aplicável.\n• Não contorne DRM, paywalls, autenticação ou limites técnicos; a aplicação não remove DRM.\n• Ferramentas de terceiros (yt-dlp, ffmpeg, gallery-dl, Playwright, etc.) têm licenças e termos próprios.\n• É responsável pela utilização dos ficheiros transferidos.",
+        legal_privacy_title: "Aviso de privacidade",
+        legal_privacy_body: "Sem telemetria, sem conta e sem envio de dados de utilização ao programador: definições, fila, catálogo e registos ficam no seu computador.\n\n• As ligações ocorrem apenas aos sites que transfere, fontes oficiais de ferramentas e ao GitHub quando verifica atualizações.\n• Tokens de URLs, cookies e cabeçalhos de autorização são ocultados nos registos; o Referer fica limitado à mesma origem.\n• Os cookies só são usados se os ativar; o fallback por navegador usa um perfil limpo e efémero, sem os seus dados do navegador.\n• Os dados locais não são encriptados pela aplicação: proteja a sua conta e o cookies.txt com o sistema operativo.",
+        legal_accept_check: "Li e aceito os Termos de utilização e o Aviso de privacidade.",
+        legal_accept_button: "Aceitar e continuar",
+        legal_decline_button: "Recusar e sair",
+        legal_close_button: "Fechar",
+        legal_about_button: "Termos e privacidade",
+        dep_needs_node: "Requer Node.js/npm"
+    },
+    "en": {
+        legal_title: "Terms of use & privacy",
+        legal_subtitle: "Read and accept to continue",
+        legal_terms_title: "Terms of use",
+        legal_terms_body: "HLS Downloader Pro is free software (GPLv3), provided as is, without warranties.\n\n• Only download content you have the right to access or permission to save.\n• Respect copyright, website terms and applicable laws.\n• Do not bypass DRM, paywalls, authentication or technical limits; the app does not remove DRM.\n• Third-party tools (yt-dlp, ffmpeg, gallery-dl, Playwright, etc.) have their own licenses and terms.\n• You are responsible for how you use the downloaded files.",
+        legal_privacy_title: "Privacy notice",
+        legal_privacy_body: "No telemetry, no account and no usage data sent to the developer: settings, queue, catalog and logs stay on your computer.\n\n• Connections only go to the sites you download from, official tool sources and GitHub when you check for updates.\n• URL tokens, cookies and authorization headers are redacted in logs; Referer is restricted to the same origin.\n• Cookies are used only if you enable them; the browser fallback uses a clean, ephemeral profile without your browser data.\n• Local data is not encrypted by the app: protect your account and cookies.txt with your operating system.",
+        legal_accept_check: "I have read and accept the Terms of use and the Privacy notice.",
+        legal_accept_button: "Accept and continue",
+        legal_decline_button: "Decline and exit",
+        legal_close_button: "Close",
+        legal_about_button: "Terms & privacy",
+        dep_needs_node: "Requires Node.js/npm"
+    },
+    "es": {
+        legal_title: "Términos de uso y privacidad",
+        legal_subtitle: "Lee y acepta para continuar",
+        legal_terms_title: "Términos de uso",
+        legal_terms_body: "HLS Downloader Pro es software libre (GPLv3), se ofrece tal cual, sin garantías.\n\n• Descarga solo contenido al que tengas derecho de acceso o permiso para guardar.\n• Respeta los derechos de autor, los términos de los sitios y la legislación aplicable.\n• No eludas DRM, paywalls, autenticación ni límites técnicos; la app no elimina DRM.\n• Las herramientas de terceros (yt-dlp, ffmpeg, gallery-dl, Playwright, etc.) tienen sus propias licencias y términos.\n• Eres responsable del uso que hagas de los archivos descargados.",
+        legal_privacy_title: "Aviso de privacidad",
+        legal_privacy_body: "Sin telemetría, sin cuenta y sin envío de datos de uso al desarrollador: la configuración, la cola, el catálogo y los registros permanecen en tu equipo.\n\n• Solo hay conexiones a los sitios que descargas, a fuentes oficiales de herramientas y a GitHub al comprobar actualizaciones.\n• Los tokens de URL, cookies y cabeceras de autorización se ocultan en los registros; el Referer se limita al mismo origen.\n• Las cookies solo se usan si las activas; el fallback por navegador usa un perfil limpio y efímero, sin tus datos del navegador.\n• La app no cifra los datos locales: protege tu cuenta y tu cookies.txt con el sistema operativo.",
+        legal_accept_check: "He leído y acepto los Términos de uso y el Aviso de privacidad.",
+        legal_accept_button: "Aceptar y continuar",
+        legal_decline_button: "Rechazar y salir",
+        legal_close_button: "Cerrar",
+        legal_about_button: "Términos y privacidad",
+        dep_needs_node: "Requiere Node.js/npm"
+    },
+    "de": {
+        legal_title: "Nutzungsbedingungen & Datenschutz",
+        legal_subtitle: "Lesen und akzeptieren, um fortzufahren",
+        legal_terms_title: "Nutzungsbedingungen",
+        legal_terms_body: "HLS Downloader Pro ist freie Software (GPLv3) und wird ohne Gewährleistung bereitgestellt.\n\n• Lade nur Inhalte herunter, auf die du Zugriff hast oder für die du eine Erlaubnis besitzt.\n• Achte Urheberrechte, Nutzungsbedingungen der Websites und geltendes Recht.\n• Umgehe keine DRM-, Paywall-, Authentifizierungs- oder technischen Schutzmaßnahmen; die App entfernt kein DRM.\n• Tools von Drittanbietern (yt-dlp, ffmpeg, gallery-dl, Playwright usw.) haben eigene Lizenzen und Bedingungen.\n• Du bist für die Nutzung der heruntergeladenen Dateien verantwortlich.",
+        legal_privacy_title: "Datenschutzhinweis",
+        legal_privacy_body: "Keine Telemetrie, kein Konto und keine Nutzungsdaten an den Entwickler: Einstellungen, Warteschlange, Katalog und Protokolle bleiben auf deinem Computer.\n\n• Verbindungen gehen nur zu den Websites, die du herunterlädst, offiziellen Tool-Quellen und GitHub bei der Update-Prüfung.\n• URL-Token, Cookies und Autorisierungs-Header werden in Protokollen unkenntlich gemacht; Referer bleibt auf dieselbe Origin beschränkt.\n• Cookies werden nur bei Aktivierung genutzt; der Browser-Fallback verwendet ein sauberes, temporäres Profil ohne deine Browserdaten.\n• Lokale Daten werden von der App nicht verschlüsselt: schütze dein Konto und deine cookies.txt über das Betriebssystem.",
+        legal_accept_check: "Ich habe die Nutzungsbedingungen und den Datenschutzhinweis gelesen und akzeptiere sie.",
+        legal_accept_button: "Akzeptieren und fortfahren",
+        legal_decline_button: "Ablehnen und beenden",
+        legal_close_button: "Schließen",
+        legal_about_button: "Bedingungen & Datenschutz",
+        dep_needs_node: "Erfordert Node.js/npm"
+    },
+    "it": {
+        legal_title: "Termini di uso e privacy",
+        legal_subtitle: "Leggi e accetta per continuare",
+        legal_terms_title: "Termini di uso",
+        legal_terms_body: "HLS Downloader Pro è software libero (GPLv3), fornito così com'è, senza garanzie.\n\n• Scarica solo contenuti a cui hai diritto di accedere o che sei autorizzato a salvare.\n• Rispetta il diritto d'autore, i termini dei siti e le leggi applicabili.\n• Non aggirare DRM, paywall, autenticazione o limiti tecnici; l'app non rimuove DRM.\n• Gli strumenti di terze parti (yt-dlp, ffmpeg, gallery-dl, Playwright ecc.) hanno licenze e termini propri.\n• Sei responsabile dell'uso dei file scaricati.",
+        legal_privacy_title: "Informativa privacy",
+        legal_privacy_body: "Nessuna telemetria, nessun account e nessun dato d'uso inviato allo sviluppatore: impostazioni, coda, catalogo e log restano sul tuo computer.\n\n• Le connessioni avvengono solo verso i siti che scarichi, le fonti ufficiali degli strumenti e GitHub quando controlli gli aggiornamenti.\n• Token negli URL, cookie e intestazioni di autorizzazione vengono oscurati nei log; il Referer è limitato alla stessa origine.\n• I cookie sono usati solo se abilitati; il fallback browser usa un profilo pulito ed effimero, senza i tuoi dati del browser.\n• I dati locali non sono cifrati dall'app: proteggi account e cookies.txt con il sistema operativo.",
+        legal_accept_check: "Ho letto e accetto i Termini di uso e l'Informativa privacy.",
+        legal_accept_button: "Accetta e continua",
+        legal_decline_button: "Rifiuta ed esci",
+        legal_close_button: "Chiudi",
+        legal_about_button: "Termini e privacy",
+        dep_needs_node: "Richiede Node.js/npm"
+    },
+    "fr": {
+        legal_title: "Conditions d'utilisation et confidentialité",
+        legal_subtitle: "Lisez et acceptez pour continuer",
+        legal_terms_title: "Conditions d'utilisation",
+        legal_terms_body: "HLS Downloader Pro est un logiciel libre (GPLv3), fourni tel quel, sans garantie.\n\n• Ne téléchargez que des contenus auxquels vous avez droit d'accéder ou que vous êtes autorisé à enregistrer.\n• Respectez les droits d'auteur, les conditions des sites et la loi applicable.\n• Ne contournez pas les DRM, paywalls, l'authentification ou les limites techniques ; l'application ne supprime pas les DRM.\n• Les outils tiers (yt-dlp, ffmpeg, gallery-dl, Playwright, etc.) ont leurs propres licences et conditions.\n• Vous êtes responsable de l'utilisation des fichiers téléchargés.",
+        legal_privacy_title: "Avis de confidentialité",
+        legal_privacy_body: "Aucune télémétrie, aucun compte et aucune donnée d'usage envoyée au développeur : réglages, file d'attente, catalogue et journaux restent sur votre ordinateur.\n\n• Les connexions vont uniquement vers les sites téléchargés, les sources officielles des outils et GitHub lors de la vérification des mises à jour.\n• Les jetons d'URL, cookies et en-têtes d'autorisation sont masqués dans les journaux ; le Referer reste limité à la même origine.\n• Les cookies ne sont utilisés que si vous les activez ; le repli navigateur utilise un profil propre et éphémère, sans vos données de navigation.\n• Les données locales ne sont pas chiffrées par l'application : protégez votre compte et cookies.txt avec le système.",
+        legal_accept_check: "J'ai lu et j'accepte les Conditions d'utilisation et l'Avis de confidentialité.",
+        legal_accept_button: "Accepter et continuer",
+        legal_decline_button: "Refuser et quitter",
+        legal_close_button: "Fermer",
+        legal_about_button: "Conditions et confidentialité",
+        dep_needs_node: "Nécessite Node.js/npm"
+    },
+    "ru": {
+        legal_title: "Условия использования и конфиденциальность",
+        legal_subtitle: "Прочитайте и примите, чтобы продолжить",
+        legal_terms_title: "Условия использования",
+        legal_terms_body: "HLS Downloader Pro — свободное ПО (GPLv3), предоставляется как есть, без гарантий.\n\n• Скачивайте только тот контент, к которому у вас есть право доступа или разрешение на сохранение.\n• Соблюдайте авторские права, условия сайтов и применимое законодательство.\n• Не обходите DRM, платные доступы, аутентификацию и технические ограничения; приложение не удаляет DRM.\n• Сторонние инструменты (yt-dlp, ffmpeg, gallery-dl, Playwright и др.) имеют собственные лицензии и условия.\n• Вы сами отвечаете за использование скачанных файлов.",
+        legal_privacy_title: "Уведомление о конфиденциальности",
+        legal_privacy_body: "Без телеметрии, учётных записей и передачи данных об использовании разработчику: настройки, очередь, каталог и журналы остаются на вашем компьютере.\n\n• Соединения идут только с сайтами, которые вы скачиваете, официальными источниками инструментов и GitHub при проверке обновлений.\n• Токены в URL, cookie и заголовки авторизации скрываются в журналах; Referer ограничен тем же источником.\n• Cookie используются только при включении; браузерный резерв применяет чистый временный профиль без ваших данных браузера.\n• Приложение не шифрует локальные данные: защитите учётную запись и cookies.txt средствами ОС.",
+        legal_accept_check: "Я прочитал(а) и принимаю Условия использования и Уведомление о конфиденциальности.",
+        legal_accept_button: "Принять и продолжить",
+        legal_decline_button: "Отклонить и выйти",
+        legal_close_button: "Закрыть",
+        legal_about_button: "Условия и конфиденциальность",
+        dep_needs_node: "Требуется Node.js/npm"
+    },
+    "ar": {
+        legal_title: "شروط الاستخدام والخصوصية",
+        legal_subtitle: "اقرأ ووافق للمتابعة",
+        legal_terms_title: "شروط الاستخدام",
+        legal_terms_body: "‏HLS Downloader Pro برنامج حر (GPLv3) يُقدَّم كما هو دون ضمانات.\n\n• نزّل فقط المحتوى الذي يحق لك الوصول إليه أو لديك إذن بحفظه.\n• احترم حقوق النشر وشروط المواقع والقوانين المعمول بها.\n• لا تتجاوز إدارة الحقوق الرقمية (DRM) أو الجدران المدفوعة أو المصادقة أو القيود التقنية؛ التطبيق لا يزيل DRM.\n• الأدوات الخارجية (yt-dlp وffmpeg وgallery-dl وPlaywright وغيرها) لها تراخيص وشروط خاصة.\n• أنت مسؤول عن استخدام الملفات التي تنزّلها.",
+        legal_privacy_title: "إشعار الخصوصية",
+        legal_privacy_body: "لا تتبّع ولا حساب ولا إرسال بيانات استخدام للمطوّر: الإعدادات وقائمة الانتظار والفهرس والسجلات تبقى على جهازك.\n\n• الاتصالات تقتصر على المواقع التي تنزّل منها ومصادر الأدوات الرسمية وGitHub عند التحقق من التحديثات.\n• تُخفى رموز الروابط وملفات تعريف الارتباط وترويسات التفويض في السجلات؛ ويُقيَّد Referer بنفس الأصل.\n• لا تُستخدم ملفات تعريف الارتباط إلا عند تفعيلها؛ والرجوع إلى المتصفح يستخدم ملفًا مؤقتًا نظيفًا دون بيانات متصفحك.\n• لا يشفّر التطبيق البيانات المحلية: احمِ حسابك وملف cookies.txt عبر نظام التشغيل.",
+        legal_accept_check: "قرأت وأوافق على شروط الاستخدام وإشعار الخصوصية.",
+        legal_accept_button: "موافقة ومتابعة",
+        legal_decline_button: "رفض والخروج",
+        legal_close_button: "إغلاق",
+        legal_about_button: "الشروط والخصوصية",
+        dep_needs_node: "يتطلب Node.js/npm"
+    },
+    "he": {
+        legal_title: "תנאי שימוש ופרטיות",
+        legal_subtitle: "קראו ואשרו כדי להמשיך",
+        legal_terms_title: "תנאי שימוש",
+        legal_terms_body: "HLS Downloader Pro הוא תוכנה חופשית (GPLv3), מסופקת כמות שהיא ללא אחריות.\n\n• הורידו רק תוכן שיש לכם זכות גישה אליו או רשות לשמור אותו.\n• כבדו זכויות יוצרים, תנאי האתרים והחוק החל.\n• אין לעקוף DRM, חומות תשלום, אימות או מגבלות טכניות; האפליקציה אינה מסירה DRM.\n• לכלים חיצוניים (yt-dlp, ffmpeg, gallery-dl, Playwright ועוד) יש רישיונות ותנאים משלהם.\n• האחריות על השימוש בקבצים שהורדתם היא שלכם.",
+        legal_privacy_title: "הודעת פרטיות",
+        legal_privacy_body: "ללא טלמטריה, ללא חשבון וללא שליחת נתוני שימוש למפתח: ההגדרות, התור, הקטלוג והלוגים נשארים במחשב שלכם.\n\n• החיבורים מופנים רק לאתרים מהם אתם מורידים, למקורות הרשמיים של הכלים ול-GitHub בעת בדיקת עדכונים.\n• אסימונים בכתובות, קובצי Cookie וכותרות הרשאה מוסתרים בלוגים; Referer מוגבל לאותו מקור.\n• קובצי Cookie משמשים רק אם הפעלתם אותם; גיבוי הדפדפן משתמש בפרופיל נקי וזמני ללא נתוני הדפדפן שלכם.\n• האפליקציה אינה מצפינה נתונים מקומיים: הגנו על החשבון ועל cookies.txt באמצעות מערכת ההפעלה.",
+        legal_accept_check: "קראתי ואני מסכים/ה לתנאי השימוש ולהודעת הפרטיות.",
+        legal_accept_button: "אשר והמשך",
+        legal_decline_button: "דחה וצא",
+        legal_close_button: "סגור",
+        legal_about_button: "תנאים ופרטיות",
+        dep_needs_node: "דורש Node.js/npm"
+    },
+    "ja": {
+        legal_title: "利用規約とプライバシー",
+        legal_subtitle: "確認して同意すると続行できます",
+        legal_terms_title: "利用規約",
+        legal_terms_body: "HLS Downloader Pro は自由ソフトウェア（GPLv3）であり、現状のまま提供され、保証はありません。\n\n• アクセスする権利がある、または保存の許可を得たコンテンツのみをダウンロードしてください。\n• 著作権、サイトの規約、適用法令を尊重してください。\n• DRM、ペイウォール、認証、技術的制限を回避しないでください。本アプリは DRM を解除しません。\n• 外部ツール（yt-dlp、ffmpeg、gallery-dl、Playwright など）には独自のライセンスと規約があります。\n• ダウンロードしたファイルの利用はお客様の責任です。",
+        legal_privacy_title: "プライバシー通知",
+        legal_privacy_body: "テレメトリやアカウントはなく、利用データを開発者へ送信しません。設定、キュー、カタログ、ログはお使いのコンピューターに保存されます。\n\n• 通信は、ダウンロード先のサイト、ツールの公式配布元、更新確認時の GitHub のみです。\n• URL のトークン、Cookie、認証ヘッダーはログで伏せ字になります。Referer は同一オリジンに限定されます。\n• Cookie は有効にした場合のみ使用します。ブラウザーフォールバックはブラウザーのデータを含まない一時的なクリーンプロファイルを使います。\n• ローカルデータはアプリでは暗号化されません。アカウントと cookies.txt は OS で保護してください。",
+        legal_accept_check: "利用規約とプライバシー通知を読み、同意します。",
+        legal_accept_button: "同意して続行",
+        legal_decline_button: "拒否して終了",
+        legal_close_button: "閉じる",
+        legal_about_button: "規約とプライバシー",
+        dep_needs_node: "Node.js/npm が必要です"
+    },
+    "ko": {
+        legal_title: "이용 약관 및 개인정보",
+        legal_subtitle: "읽고 동의하면 계속할 수 있습니다",
+        legal_terms_title: "이용 약관",
+        legal_terms_body: "HLS Downloader Pro는 자유 소프트웨어(GPLv3)이며 있는 그대로 제공되고 보증이 없습니다.\n\n• 접근 권한이 있거나 저장 허가를 받은 콘텐츠만 다운로드하세요.\n• 저작권, 사이트 약관 및 관련 법령을 준수하세요.\n• DRM, 유료 장벽, 인증 또는 기술적 제한을 우회하지 마세요. 이 앱은 DRM을 제거하지 않습니다.\n• 외부 도구(yt-dlp, ffmpeg, gallery-dl, Playwright 등)에는 자체 라이선스와 약관이 있습니다.\n• 다운로드한 파일의 사용 책임은 사용자에게 있습니다.",
+        legal_privacy_title: "개인정보 고지",
+        legal_privacy_body: "텔레메트리와 계정이 없으며 사용 데이터를 개발자에게 보내지 않습니다. 설정, 대기열, 카탈로그, 로그는 컴퓨터에 남습니다.\n\n• 연결은 다운로드하는 사이트, 도구의 공식 배포처, 업데이트 확인 시 GitHub로만 이루어집니다.\n• URL 토큰, 쿠키, 인증 헤더는 로그에서 가려지며 Referer는 동일 출처로 제한됩니다.\n• 쿠키는 사용자가 활성화한 경우에만 사용됩니다. 브라우저 폴백은 브라우저 데이터가 없는 깨끗한 임시 프로필을 사용합니다.\n• 앱은 로컬 데이터를 암호화하지 않습니다. 계정과 cookies.txt를 운영체제로 보호하세요.",
+        legal_accept_check: "이용 약관과 개인정보 고지를 읽었으며 이에 동의합니다.",
+        legal_accept_button: "동의하고 계속",
+        legal_decline_button: "거부하고 종료",
+        legal_close_button: "닫기",
+        legal_about_button: "약관 및 개인정보",
+        dep_needs_node: "Node.js/npm 필요"
+    },
+    "zh": {
+        legal_title: "使用条款与隐私",
+        legal_subtitle: "阅读并同意以继续",
+        legal_terms_title: "使用条款",
+        legal_terms_body: "HLS Downloader Pro 是自由软件（GPLv3），按“原样”提供，不作任何担保。\n\n• 仅下载您有权访问或获准保存的内容。\n• 尊重版权、网站条款及适用法律。\n• 不得绕过 DRM、付费墙、身份验证或技术限制；本应用不移除 DRM。\n• 第三方工具（yt-dlp、ffmpeg、gallery-dl、Playwright 等）有其各自的许可证和条款。\n• 您需对所下载文件的使用负责。",
+        legal_privacy_title: "隐私声明",
+        legal_privacy_body: "无遥测、无账号，不向开发者发送使用数据：设置、队列、目录和日志均保存在您的电脑上。\n\n• 仅连接您下载的网站、工具的官方来源，以及检查更新时的 GitHub。\n• URL 令牌、Cookie 和授权标头会在日志中脱敏；Referer 仅限同源。\n• 仅在您启用时使用 Cookie；浏览器回退使用干净的一次性配置文件，不包含您的浏览器数据。\n• 应用不会加密本地数据：请通过操作系统保护您的账户和 cookies.txt。",
+        legal_accept_check: "我已阅读并同意使用条款和隐私声明。",
+        legal_accept_button: "接受并继续",
+        legal_decline_button: "拒绝并退出",
+        legal_close_button: "关闭",
+        legal_about_button: "条款与隐私",
+        dep_needs_node: "需要 Node.js/npm"
+    }
+}
+
 function getAll() {
     var out = {}
     var base = dict["pt"]
@@ -6729,6 +6914,9 @@ function getAll() {
     var engines = extraEngines[lang] || {}
     for (var k24 in engines)
         out[k24] = engines[k24]
+    var legal = extraLegal[lang] || {}
+    for (var k25 in legal)
+        out[k25] = legal[k25]
     return out
 }
 

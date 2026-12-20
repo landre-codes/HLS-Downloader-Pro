@@ -27,13 +27,17 @@ import sys
 
 from ..netpolicy import (
     UrlPolicyError,
+    effective_port,
+    is_local_host,
+    is_local_url,
+    resolves_to_local,
     validate_http_url,
 )
 from ..services.procutils import (
-    popen_kwargs,
     spawn_kwargs,
     terminate_tree,
 )
+from .nodejs import node_env, node_executable, puppeteer_resolve
 from .scraper import (
     ScrapedMedia,
     accept_media_candidate,
@@ -45,11 +49,32 @@ log = logging.getLogger("hlsdl")
 _KIND_RANK = {"hls": 0, "dash": 1, "video": 2, "audio": 3}
 _MAX_URLS = 256
 _MAX_DOM_URLS = 128
+_MAX_TYPED = 128
+_MAX_URL_LEN = 4096
 _MAX_PROBE_BYTES = 2 * 1024 * 1024
 _PROBE_TIMEOUT_MIN = 5.0
 _PROBE_TIMEOUT_MAX = 60.0
 _WAIT_MS_MIN = 500
 _WAIT_MS_MAX = 6000
+
+_CONTENT_TYPE_KINDS = {
+    "application/vnd.apple.mpegurl": "hls",
+    "application/x-mpegurl": "hls",
+    "audio/mpegurl": "hls",
+    "audio/x-mpegurl": "hls",
+    "application/dash+xml": "dash",
+    "video/mp4": "video",
+    "video/webm": "video",
+    "video/quicktime": "video",
+    "video/x-matroska": "video",
+    "video/mp2t": "video",
+    "audio/mpeg": "audio",
+    "audio/mp4": "audio",
+    "audio/aac": "audio",
+    "audio/ogg": "audio",
+    "audio/webm": "audio",
+    "audio/flac": "audio",
+}
 
 _BAD_SCHEMES = (
     "data:", "blob:", "javascript:", "file:", "about:", "chrome:",
@@ -92,17 +117,40 @@ _DOM_PROBE_JS = """
 }
 """
 
-_PUPPETEER_RESOLVE_JS = (
-    "try{require.resolve('puppeteer-core');console.log('puppeteer-core')}"
-    "catch(e){try{require.resolve('puppeteer');console.log('puppeteer')}"
-    "catch(e2){process.exit(1)}}"
-)
+_AUTOPLAY_JS = """
+() => {
+  document.querySelectorAll('video, audio').forEach((el) => {
+    try {
+      el.muted = true;
+      const pending = el.play && el.play();
+      if (pending && pending.catch) pending.catch(() => {});
+    } catch (e) {}
+  });
+  ['button[class*="play" i]', '[class*="play-button" i]', '[aria-label*="play" i]'].forEach((sel) => {
+    try {
+      const node = document.querySelector(sel);
+      if (node && node.click) node.click();
+    } catch (e) {}
+  });
+}
+"""
 
 _PUPPETEER_PROBE_JS = r"""
 const [url, exe, waitMs, timeoutMs, ua] = process.argv.slice(1);
 let puppeteer;
 try { puppeteer = require('puppeteer-core'); }
 catch (e) { puppeteer = require('puppeteer'); }
+function hostIsLocal(host) {
+  host = String(host || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host) return true;
+  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) return true;
+  if (host === '::1' || host === '0.0.0.0') return true;
+  if (/^127\./.test(host) || /^10\./.test(host) || /^169\.254\./.test(host)) return true;
+  if (/^192\.168\./.test(host)) return true;
+  const m = host.match(/^172\.(\d+)\./);
+  if (m && Number(m[1]) >= 16 && Number(m[1]) <= 31) return true;
+  return false;
+}
 (async () => {
   const browser = await puppeteer.launch({
     executablePath: exe,
@@ -114,31 +162,76 @@ catch (e) { puppeteer = require('puppeteer'); }
     if (ua) await page.setUserAgent(ua);
     await page.setViewport({ width: 1280, height: 720 });
     const urls = [];
+    const typed = [];
+    let initialLocal = false;
+    try { initialLocal = hostIsLocal(new URL(url).hostname); } catch (e) {}
+    await page.setRequestInterception(true);
     page.on('request', (req) => {
-      if (urls.length < 256) {
-        try { urls.push(req.url()); } catch (e) {}
+      let target = '';
+      try { target = req.url(); } catch (e) {}
+      let allowed = /^https?:\/\//i.test(target);
+      if (allowed && target.length <= 4096) {
+        try {
+          const host = new URL(target).hostname;
+          if (!initialLocal && hostIsLocal(host)) allowed = false;
+        } catch (e) { allowed = false; }
       }
+      if (!allowed) {
+        try { req.abort(); } catch (e) {}
+        return;
+      }
+      if (target.length <= 4096 && urls.length < 256) urls.push(target);
+      try { req.continue(); } catch (e) {}
+    });
+    page.on('response', (res) => {
+      if (typed.length >= 128) return;
+      try {
+        const target = res.url();
+        const headers = res.headers() || {};
+        const ctype = String(headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+        if (target && target.length <= 4096 && ctype) {
+          typed.push({ url: target, content_type: ctype });
+        }
+      } catch (e) {}
     });
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: Number(timeoutMs) });
     await new Promise((resolve) => setTimeout(resolve, Number(waitMs)));
+    try {
+      await page.evaluate(() => {
+        document.querySelectorAll('video, audio').forEach((el) => {
+          try {
+            el.muted = true;
+            const pending = el.play && el.play();
+            if (pending && pending.catch) pending.catch(() => {});
+          } catch (e) {}
+        });
+        ['button[class*="play" i]', '[class*="play-button" i]', '[aria-label*="play" i]'].forEach((sel) => {
+          try {
+            const node = document.querySelector(sel);
+            if (node && node.click) node.click();
+          } catch (e) {}
+        });
+      });
+      await new Promise((resolve) => setTimeout(resolve, 900));
+    } catch (e) {}
     const info = await page.evaluate(() => {
       const dom = [];
       document.querySelectorAll('video, source, audio').forEach((el) => {
         for (const attr of ['currentSrc', 'src']) {
-          try { if (el[attr]) dom.push(el[attr]); } catch (e) {}
+          try { if (el[attr] && el[attr].length <= 4096) dom.push(el[attr]); } catch (e) {}
         }
         for (const attr of ['data-src', 'data-url', 'data-video', 'data-file',
                             'data-hls', 'data-mp4', 'data-stream']) {
           try {
             const value = el.getAttribute(attr);
-            if (value) dom.push(value);
+            if (value && value.length <= 4096) dom.push(value);
           } catch (e) {}
         }
       });
       const resources = [];
       try {
         performance.getEntriesByType('resource').forEach((entry) => {
-          if (entry && entry.name) resources.push(entry.name);
+          if (entry && entry.name && entry.name.length <= 4096) resources.push(entry.name);
         });
       } catch (e) {}
       let poster = '';
@@ -160,6 +253,7 @@ catch (e) { puppeteer = require('puppeteer'); }
       poster: info.poster || '',
       dom: info.dom || [],
       urls: urls.concat(info.resources || []).slice(0, 256),
+      typed: typed,
     }));
   } finally {
     try { await browser.close(); } catch (e) {}
@@ -298,27 +392,8 @@ def _playwright_available() -> bool:
         return False
 
 
-def _node_path() -> str:
-    return shutil.which("node") or ""
-
-
 def _puppeteer_available() -> bool:
-    node = _node_path()
-    if not node:
-        return False
-    try:
-        result = subprocess.run(
-            [node, "-e", _PUPPETEER_RESOLVE_JS],
-            capture_output=True,
-            text=True,
-            timeout=8,
-            encoding="utf-8",
-            errors="replace",
-            **popen_kwargs(),
-        )
-    except Exception:
-        return False
-    return result.returncode == 0 and "puppeteer" in (result.stdout or "")
+    return bool(node_executable() and puppeteer_resolve()[0])
 
 
 def detect_backend() -> str:
@@ -333,6 +408,41 @@ def detect_backend() -> str:
 def browser_fallback_available() -> bool:
     """Informa se há navegador do sistema e driver para o fallback final."""
     return bool(find_system_browser()) and bool(detect_backend())
+
+
+class _NetworkPolicy:
+    """Decide se o navegador pode acessar um destino (mesma regra do scraper).
+
+    Páginas locais podem acessar a própria rede/LAN; páginas públicas nunca
+    podem atingir loopback/rede privada — nem em redirecionamentos, nem em
+    subrecursos (imagens, scripts, fetch). A resolução DNS é memorizada por
+    host para não repetir ``getaddrinfo`` em cada requisição.
+    """
+
+    def __init__(self, initial_url: str, *, allow_private: bool = False):
+        self.allow_private = bool(allow_private) or is_local_url(initial_url)
+        self._cache: dict[tuple[str, str, int], bool] = {}
+
+    def allows(self, target_url: str) -> bool:
+        try:
+            parts = validate_http_url(target_url)
+        except UrlPolicyError:
+            return False
+        if self.allow_private:
+            return True
+        host = (parts.hostname or "").lower()
+        port = effective_port(parts)
+        key = (parts.scheme.lower(), host, port)
+        cached = self._cache.get(key)
+        if cached is None:
+            cached = not (is_local_host(host) or resolves_to_local(host, port))
+            self._cache[key] = cached
+        return cached
+
+
+def _typed_kind(content_type: object) -> str:
+    ctype = str(content_type or "").split(";", 1)[0].strip().lower()
+    return _CONTENT_TYPE_KINDS.get(ctype, "")
 
 
 # ----------------------------------------------------- normalização/ranking
@@ -357,12 +467,14 @@ def build_media_from_probe(
     ranked: dict[str, tuple[int, int, int, int]] = {}
     counter = 0
 
-    def add(value: object, source_rank: int) -> None:
+    def add(value: object, source_rank: int, kind_hint: str = "") -> None:
         nonlocal counter
         if not isinstance(value, str):
             return
         text = value.strip()
-        if not text or text.lower().startswith(_BAD_SCHEMES):
+        if not text or len(text) > _MAX_URL_LEN:
+            return
+        if text.lower().startswith(_BAD_SCHEMES):
             return
         absolute = accept_media_candidate(
             text, final_page, final_page, allow_private=allow_private
@@ -370,19 +482,30 @@ def build_media_from_probe(
         if not absolute:
             return
         info = classify_media_url(absolute)
-        if info is None:
+        if info is not None:
+            kind, subtype = info
+        elif kind_hint in _KIND_RANK:
+            # Resposta HTTP com Content-Type de mídia, mesmo sem extensão
+            # reconhecível na URL (comum em HLS/DASH com URL opaca).
+            kind, subtype = kind_hint, 1
+        else:
             return
-        kind, subtype = info
         counter += 1
         rank = (_KIND_RANK.get(kind, 9), source_rank, subtype, counter)
         existing = ranked.get(absolute)
         if existing is None or rank < existing:
             ranked[absolute] = rank
 
-    for value in probe.get("dom_urls") or []:
+    def as_list(value: object) -> list:
+        return value if isinstance(value, list) else []
+
+    for value in as_list(probe.get("dom_urls")):
         add(value, 0)
-    for value in probe.get("urls") or []:
+    for value in as_list(probe.get("urls")):
         add(value, 1)
+    for item in as_list(probe.get("typed")):
+        if isinstance(item, dict):
+            add(item.get("url"), 1, _typed_kind(item.get("kind") or item.get("content_type")))
     if not ranked:
         return None
     ordered = sorted(ranked.items(), key=lambda item: item[1])
@@ -390,6 +513,12 @@ def build_media_from_probe(
     best = candidates[0]
     kind_info = classify_media_url(best)
     kind = kind_info[0] if kind_info else ""
+    if not kind:
+        for item in as_list(probe.get("typed")):
+            if isinstance(item, dict) and str(item.get("url") or "").strip() == best:
+                kind = _typed_kind(item.get("kind") or item.get("content_type"))
+                if kind:
+                    break
     thumbnail = ""
     raw_thumb = str(probe.get("thumbnail") or "").strip()
     if raw_thumb and not raw_thumb.lower().startswith(_BAD_SCHEMES):
@@ -408,25 +537,74 @@ def build_media_from_probe(
 
 
 # ------------------------------------------------------------- execução
+def _ensure_playwright_driver() -> None:
+    """Garante execução do Node embutido no Playwright em onefile Linux."""
+    if os.name == "nt":
+        return
+    try:
+        import playwright
+
+        node = os.path.join(os.path.dirname(playwright.__file__), "driver", "node")
+        if os.path.isfile(node) and not os.access(node, os.X_OK):
+            os.chmod(node, 0o755)
+    except Exception:
+        pass
+
+
 def _probe_playwright(
     url: str,
     browser_path: str,
     user_agent: str,
     timeout: float,
     wait_ms: int,
+    allow_private: bool = False,
 ) -> dict | None:
     try:
         from playwright.sync_api import sync_playwright
     except Exception:
         return None
+    _ensure_playwright_driver()
+    policy = _NetworkPolicy(url, allow_private=allow_private)
     urls: list[str] = []
+    typed: list[dict] = []
 
     def on_request(request) -> None:
-        if len(urls) < _MAX_URLS:
-            try:
-                urls.append(str(request.url))
-            except Exception:
-                pass
+        if len(urls) >= _MAX_URLS:
+            return
+        try:
+            target = str(request.url)
+        except Exception:
+            return
+        if len(target) <= _MAX_URL_LEN:
+            urls.append(target)
+
+    def on_response(response) -> None:
+        if len(typed) >= _MAX_TYPED:
+            return
+        try:
+            target = str(response.url)
+            headers = response.headers if isinstance(response.headers, dict) else {}
+            ctype = (
+                (headers.get("content-type") or "")
+                .split(";", 1)[0].strip().lower()
+            )
+        except Exception:
+            return
+        if target and len(target) <= _MAX_URL_LEN and ctype:
+            typed.append({"url": target, "content_type": ctype})
+
+    def on_route(route) -> None:
+        try:
+            target = str(route.request.url)
+        except Exception:
+            target = ""
+        try:
+            if policy.allows(target):
+                route.continue_()
+            else:
+                route.abort()
+        except Exception:
+            pass
 
     try:
         with sync_playwright() as playwright:
@@ -440,20 +618,40 @@ def _probe_playwright(
                     user_agent=user_agent or None,
                     viewport={"width": 1280, "height": 720},
                 )
+                try:
+                    context.route("**/*", on_route)
+                except Exception:
+                    pass
                 page = context.new_page()
                 page.on("request", on_request)
+                page.on("response", on_response)
                 page.goto(url, wait_until="domcontentloaded", timeout=int(timeout * 1000))
                 page.wait_for_timeout(wait_ms)
+                try:
+                    # Alguns players só carregam o stream após iniciar o vídeo.
+                    page.evaluate(_AUTOPLAY_JS)
+                    page.wait_for_timeout(min(wait_ms, 900))
+                except Exception:
+                    pass
                 info = page.evaluate(_DOM_PROBE_JS)
                 if not isinstance(info, dict):
                     info = {}
+                raw_href = str(info.get("href") or getattr(page, "url", "") or url)
+                if len(raw_href) > _MAX_URL_LEN or not policy.allows(raw_href):
+                    log.warning("navegador: destino final bloqueado pela política de rede")
+                    return None
                 resources = [
                     str(v) for v in (info.get("resources") or [])[:_MAX_DOM_URLS]
+                    if len(str(v)) <= _MAX_URL_LEN
                 ]
                 return {
                     "urls": (urls + resources)[:_MAX_URLS],
-                    "dom_urls": [str(v) for v in (info.get("dom") or [])[:_MAX_DOM_URLS]],
-                    "page_url": str(info.get("href") or getattr(page, "url", "") or url),
+                    "dom_urls": [
+                        str(v) for v in (info.get("dom") or [])[:_MAX_DOM_URLS]
+                        if len(str(v)) <= _MAX_URL_LEN
+                    ],
+                    "typed": typed[:_MAX_TYPED],
+                    "page_url": raw_href,
                     "title": str(info.get("title") or "")[:200],
                     "thumbnail": str(info.get("poster") or ""),
                 }
@@ -473,8 +671,9 @@ def _probe_puppeteer(
     user_agent: str,
     timeout: float,
     wait_ms: int,
+    allow_private: bool = False,
 ) -> dict | None:
-    node = _node_path()
+    node = node_executable()
     if not node:
         return None
     cmd = [
@@ -491,6 +690,7 @@ def _probe_puppeteer(
             text=True,
             encoding="utf-8",
             errors="replace",
+            env=node_env(),
             **spawn_kwargs(),
         )
         try:
@@ -507,9 +707,30 @@ def _probe_puppeteer(
         data = json.loads(stdout)
         if not isinstance(data, dict):
             return None
+
+        def _str_list(key: str, limit: int) -> list[str]:
+            values = data.get(key)
+            if not isinstance(values, list):
+                return []
+            return [
+                str(v) for v in values[:limit]
+                if isinstance(v, str) and len(v) <= _MAX_URL_LEN
+            ]
+
+        typed: list[dict] = []
+        raw_typed = data.get("typed")
+        if isinstance(raw_typed, list):
+            for item in raw_typed[:_MAX_TYPED]:
+                if not isinstance(item, dict):
+                    continue
+                target = item.get("url")
+                ctype = _typed_kind(item.get("content_type") or item.get("kind"))
+                if isinstance(target, str) and target and len(target) <= _MAX_URL_LEN and ctype:
+                    typed.append({"url": target, "content_type": ctype})
         return {
-            "urls": [str(v) for v in (data.get("urls") or [])[:_MAX_URLS]],
-            "dom_urls": [str(v) for v in (data.get("dom") or [])[:_MAX_DOM_URLS]],
+            "urls": _str_list("urls", _MAX_URLS),
+            "dom_urls": _str_list("dom", _MAX_DOM_URLS),
+            "typed": typed,
             "page_url": str(data.get("href") or url),
             "title": str(data.get("title") or "")[:200],
             "thumbnail": str(data.get("poster") or ""),
@@ -548,17 +769,34 @@ def discover_with_browser(
         return None
     timeout = max(_PROBE_TIMEOUT_MIN, min(float(timeout), _PROBE_TIMEOUT_MAX))
     wait_ms = max(_WAIT_MS_MIN, min(int(wait_ms), _WAIT_MS_MAX))
+    policy = _NetworkPolicy(url, allow_private=allow_private)
+    used = backend
     if backend == "playwright":
-        probe = _probe_playwright(url, browser_path, user_agent, timeout, wait_ms)
+        probe = _probe_playwright(
+            url, browser_path, user_agent, timeout, wait_ms,
+            allow_private=allow_private,
+        )
+        if not probe and _puppeteer_available():
+            used = "puppeteer"
+            probe = _probe_puppeteer(
+                url, browser_path, user_agent, timeout, wait_ms,
+                allow_private=allow_private,
+            )
     else:
-        probe = _probe_puppeteer(url, browser_path, user_agent, timeout, wait_ms)
+        probe = _probe_puppeteer(
+            url, browser_path, user_agent, timeout, wait_ms,
+            allow_private=allow_private,
+        )
     if not probe:
+        return None
+    if not policy.allows(str(probe.get("page_url") or url)):
+        log.warning("navegador: URL final bloqueada pela política de rede")
         return None
     media = build_media_from_probe(probe, url, allow_private=allow_private)
     if media:
         log.info(
             "navegador (%s): %d candidato(s), melhor tipo=%s",
-            backend, len(media.candidates), media.kind,
+            used, len(media.candidates), media.kind,
         )
     return media
 

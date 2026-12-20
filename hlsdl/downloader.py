@@ -503,15 +503,19 @@ class DownloadWorker(QObject):
             import requests
         except ImportError:
             return ""
-        referer = referer_for(thumb_url, page_url) if page_url else ""
-        headers = {"User-Agent": USER_AGENT}
-        if referer:
-            headers["Referer"] = referer
         current = thumb_url
         try:
             with requests.Session() as session:
                 for _hop in range(4):
                     validate_http_url(current)
+                    headers = {"User-Agent": USER_AGENT}
+                    # Referer é recalculado por salto: um redirect para outro
+                    # host não pode receber a origem da página de origem.
+                    hop_referer = (
+                        referer_for(current, page_url) if page_url else ""
+                    )
+                    if hop_referer:
+                        headers["Referer"] = hop_referer
                     with session.get(
                         current,
                         headers=headers,
@@ -938,13 +942,6 @@ class DownloadWorker(QObject):
         except ImportError:
             return False, self._t("err_download")
         os.makedirs(self.outdir, exist_ok=True)
-        headers = {"User-Agent": USER_AGENT, "Accept": "*/*"}
-        safe_ref = sanitize_referer(referer) if referer else ""
-        if safe_ref:
-            headers["Referer"] = safe_ref
-        cookie_header = self._ffmpeg_cookie_header(media_url)
-        if cookie_header:
-            headers["Cookie"] = cookie_header
         session = requests.Session()
         response = None
         temp = ""
@@ -952,6 +949,15 @@ class DownloadWorker(QObject):
             current = media_url
             for _hop in range(6):
                 validate_http_url(current)
+                # Cabeçalhos por salto: Cookie e Referer nunca seguem para
+                # outra origem em um redirecionamento (CDN/redirector).
+                headers = {"User-Agent": USER_AGENT, "Accept": "*/*"}
+                hop_referer = referer_for(current, referer) if referer else ""
+                if hop_referer:
+                    headers["Referer"] = hop_referer
+                cookie_header = self._ffmpeg_cookie_header(current)
+                if cookie_header:
+                    headers["Cookie"] = cookie_header
                 response = session.get(
                     current,
                     headers=headers,

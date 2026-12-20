@@ -574,11 +574,38 @@ def _ensure_std_streams() -> None:
         sys.stderr = open(os.devnull, "w", encoding="utf-8")
 
 
+def _browser_probe_cli(target: str) -> int:
+    """Teste de linha de comando do fallback por navegador (diagnóstico)."""
+    from .services.browser import discover_with_browser
+
+    try:
+        media = discover_with_browser(target, timeout=20.0)
+    except Exception as exc:  # diagnóstico não pode derrubar o processo
+        print(f"browser fallback: erro ({exc})")
+        return 1
+    if media:
+        print(
+            f"browser fallback: {media.kind or '?'} {media.url} "
+            f"({len(media.candidates)} candidato(s))"
+        )
+        return 0
+    print("browser fallback: nenhuma mídia encontrada")
+    return 1
+
+
 def main() -> int:
     _ensure_std_streams()
     if "--version" in sys.argv:
         print(f"HLS Downloader Pro {__version__}")
         return 0
+    if "--browser-probe" in sys.argv:
+        index = sys.argv.index("--browser-probe")
+        target = sys.argv[index + 1] if index + 1 < len(sys.argv) else ""
+        if not target:
+            print("uso: --browser-probe URL")
+            return 2
+        setup_logging("--verbose" in sys.argv)
+        return _browser_probe_cli(target)
     if "--portable" in sys.argv:
         os.environ["HLSDL_PORTABLE"] = "1"
         sys.argv = [arg for arg in sys.argv if arg != "--portable"]

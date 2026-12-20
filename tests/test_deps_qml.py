@@ -38,7 +38,8 @@ def test_detect_returns_all_tools(qapp):
     keys = {d["key"] for d in items}
     assert keys == {
         "ytdlp", "ffmpeg", "aria2c", "wget", "gallery-dl", "you-get",
-        "getsauce", "svtplay-dl", "requests", "bs4", "pyside6",
+        "getsauce", "svtplay-dl", "playwright", "puppeteer",
+        "requests", "bs4", "pyside6",
     }
     assert all("found" in d and "installable" in d for d in items)
 

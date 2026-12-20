@@ -543,10 +543,14 @@ import "../components"
                                         elide: Text.ElideRight
                                     }
                                     Label {
-                                        text: modelData.strategy === "bundled"
-                                              ? (modelData.found ? strings.dep_bundled : strings.dep_missing)
-                                              : ((modelData.required ? strings.dep_required : strings.dep_optional)
-                                                 + " · " + (modelData.found ? strings.dep_found : strings.dep_missing))
+                                        text: modelData.key === "puppeteer"
+                                              && !modelData.found
+                                              && !modelData.installable
+                                              ? strings.dep_needs_node
+                                              : (modelData.strategy === "bundled"
+                                                 ? (modelData.found ? strings.dep_bundled : strings.dep_missing)
+                                                 : ((modelData.required ? strings.dep_required : strings.dep_optional)
+                                                    + " · " + (modelData.found ? strings.dep_found : strings.dep_missing)))
                                         font.pixelSize: 14
                                         color: modelData.found ? appRoot.theme.textSecondary : appRoot.theme.dangerFill
                                         Layout.fillWidth: true

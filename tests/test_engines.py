@@ -734,3 +734,144 @@ def test_attempt_candidates_prefers_http_download_for_direct_media(monkeypatch, 
         ("ytdlp", "https://cdn.site.example/clip.mp4"),
         ("http", "https://cdn.site.example/clip.mp4"),
     ]
+
+def test_http_download_drops_cookie_and_referer_on_cross_origin_redirect(monkeypatch, tmp_path):
+    import requests
+
+    cookies = _write_cookie_file(tmp_path / "cookies.txt", "origin.example")
+    seen: list[tuple[str, dict]] = []
+
+    class FakeResponse:
+        def __init__(self, status, headers=None, chunks=None):
+            self.status_code = status
+            self.headers = headers or {}
+            self._chunks = chunks or []
+
+        def close(self):
+            pass
+
+        def iter_content(self, size):
+            yield from self._chunks
+
+    class FakeSession:
+        def close(self):
+            pass
+
+        def get(self, url, headers=None, **kwargs):
+            seen.append((url, dict(headers or {})))
+            if len(seen) == 1:
+                return FakeResponse(302, {"Location": "https://cdn.other.example/video.mp4"})
+            return FakeResponse(200, {"Content-Type": "video/mp4"}, [b"\x00" * 64])
+
+    monkeypatch.setattr(requests, "Session", FakeSession)
+    worker = DownloadWorker(
+        "https://origin.example/watch", str(tmp_path / "out"),
+        cookies=f"file:{cookies}",
+    )
+    monkeypatch.setattr(worker, "_looks_like_non_video", lambda path: False)
+    monkeypatch.setattr(worker, "_media_extension", lambda path: "mp4")
+    ok, out = worker._run_http_download(
+        "https://origin.example/video.mp4", referer="https://origin.example/watch"
+    )
+    assert ok and os.path.isfile(out)
+    assert seen[0][1].get("Cookie") == "session=abc123"
+    assert seen[0][1].get("Referer") == "https://origin.example/watch"
+    assert "Cookie" not in seen[1][1]
+    assert "Referer" not in seen[1][1]
+
+
+def test_http_download_keeps_cookie_and_referer_on_same_origin_redirect(monkeypatch, tmp_path):
+    import requests
+
+    cookies = _write_cookie_file(tmp_path / "cookies.txt", "origin.example")
+    seen: list[tuple[str, dict]] = []
+
+    class FakeResponse:
+        def __init__(self, status, headers=None, chunks=None):
+            self.status_code = status
+            self.headers = headers or {}
+            self._chunks = chunks or []
+
+        def close(self):
+            pass
+
+        def iter_content(self, size):
+            yield from self._chunks
+
+    class FakeSession:
+        def close(self):
+            pass
+
+        def get(self, url, headers=None, **kwargs):
+            seen.append((url, dict(headers or {})))
+            if len(seen) == 1:
+                return FakeResponse(302, {"Location": "https://origin.example/cdn/video.mp4"})
+            return FakeResponse(200, {"Content-Type": "video/mp4"}, [b"\x00" * 64])
+
+    monkeypatch.setattr(requests, "Session", FakeSession)
+    worker = DownloadWorker(
+        "https://origin.example/watch", str(tmp_path / "out"),
+        cookies=f"file:{cookies}",
+    )
+    monkeypatch.setattr(worker, "_looks_like_non_video", lambda path: False)
+    monkeypatch.setattr(worker, "_media_extension", lambda path: "mp4")
+    ok, _out = worker._run_http_download(
+        "https://origin.example/video.mp4", referer="https://origin.example/watch"
+    )
+    assert ok
+    assert seen[1][1].get("Cookie") == "session=abc123"
+    assert seen[1][1].get("Referer") == "https://origin.example/watch"
+
+
+def test_cache_thumbnail_drops_referer_on_cross_origin_redirect(monkeypatch, tmp_path):
+    import requests
+
+    from hlsdl import downloader as dl
+
+    seen: list[tuple[str, dict]] = []
+
+    class FakeResponse:
+        def __init__(self, status, headers=None, chunks=None):
+            self.status_code = status
+            self.headers = headers or {}
+            self._chunks = chunks or []
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def close(self):
+            pass
+
+        def iter_content(self, size):
+            yield from self._chunks
+
+    class FakeSession:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def close(self):
+            pass
+
+        def get(self, url, headers=None, **kwargs):
+            seen.append((url, dict(headers or {})))
+            if url == "https://origin.example/thumb.jpg":
+                return FakeResponse(302, {"Location": "https://cdn.other.example/thumb.jpg"})
+            return FakeResponse(
+                200, {"Content-Type": "image/jpeg"}, [b"\xff\xd8\xff\xe0" + b"J" * 32]
+            )
+
+    monkeypatch.setattr(requests, "Session", FakeSession)
+    monkeypatch.setattr(dl.config, "thumbs_dir", lambda: str(tmp_path / "thumbs"))
+    worker = DownloadWorker("https://origin.example/watch", str(tmp_path / "out"))
+    out = worker._cache_thumbnail(
+        "https://origin.example/thumb.jpg", "https://origin.example/watch"
+    )
+    assert out and os.path.isfile(out)
+    assert seen[0][1].get("Referer") == "https://origin.example/watch"
+    assert "Referer" not in seen[1][1]

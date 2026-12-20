@@ -144,6 +144,13 @@ def collect_lines() -> list[str]:
     _line(f"ffmpeg                 : {_tool_version('ffmpeg', ['-version'])}")
     _line(f"ffprobe                : {_tool_version('ffprobe', ['-version'])}")
     _line(f"yt-dlp                 : {_tool_version('yt-dlp', ['--version'])}")
+    try:
+        from .services.browser import detect_backend, find_system_browser
+
+        _line(f"navegador (fallback)   : {find_system_browser() or '(nenhum)'}")
+        _line(f"driver do navegador    : {detect_backend() or '(nenhum)'}")
+    except Exception as exc:
+        _line(f"(erro ao detectar navegador: {exc})")
     _line()
 
     _line("GPUs e encoders")

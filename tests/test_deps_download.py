@@ -508,3 +508,62 @@ def test_refresh_runs_check_all_outside_gui_thread(qapp, monkeypatch):
     assert seen_threads and seen_threads[0] != threading.get_ident()
     assert checked == [items]
     manager.shutdown(timeout=2)
+
+def test_strategy_browser_fallback_tools(monkeypatch):
+    monkeypatch.setattr(config, "is_frozen", lambda: False)
+    monkeypatch.setattr(deps, "_pip_available", lambda: True)
+    assert deps._strategy(_spec("playwright")) == "pip"
+    monkeypatch.setattr(config, "is_frozen", lambda: True)
+    assert deps._strategy(_spec("playwright")) == "bundled"
+
+    monkeypatch.setattr(deps, "node_executable", lambda: "")
+    monkeypatch.setattr(deps, "npm_cli_argv", lambda: None)
+    assert deps._strategy(_spec("puppeteer")) == "none"
+    monkeypatch.setattr(deps, "node_executable", lambda: "/usr/bin/node")
+    assert deps._strategy(_spec("puppeteer")) == "none"
+    monkeypatch.setattr(deps, "npm_cli_argv", lambda: ["/usr/bin/node", "/npm-cli.js"])
+    assert deps._strategy(_spec("puppeteer")) == "npm"
+
+
+def test_detect_puppeteer_uses_node_and_package(monkeypatch):
+    monkeypatch.setattr(deps, "node_executable", lambda: "")
+    monkeypatch.setattr(
+        deps, "puppeteer_resolve", lambda: ("/pkg/package.json", "26.3.0")
+    )
+    manager = deps.DependencyManager()
+    assert manager.detect(_spec("puppeteer")).found is False
+    monkeypatch.setattr(deps, "node_executable", lambda: "/usr/bin/node")
+    status = manager.detect(_spec("puppeteer"))
+    assert status.found is True
+    assert status.version == "26.3.0"
+    assert status.path.endswith("package.json")
+
+
+def test_install_puppeteer_uses_local_npm_prefix(qapp, monkeypatch, tmp_path):
+    manager = deps.DependencyManager()
+    monkeypatch.setattr(deps, "node_executable", lambda: "/usr/bin/node")
+    monkeypatch.setattr(deps, "npm_cli_argv", lambda: ["/usr/bin/node", "/npm-cli.js"])
+    monkeypatch.setattr(deps, "puppeteer_install_dir", lambda: str(tmp_path / "node"))
+    calls: list[list[str]] = []
+    monkeypatch.setattr(
+        manager, "_run_install", lambda cmd: calls.append(list(cmd)) or True
+    )
+    output: list[str] = []
+    manager.installOutput.connect(output.append)
+    assert manager._install_puppeteer() is True
+    cmd = calls[0]
+    assert cmd[:2] == ["/usr/bin/node", "/npm-cli.js"]
+    assert cmd[2:4] == ["install", "--prefix"]
+    assert cmd[4] == str(tmp_path / "node")
+    assert "puppeteer-core" in cmd
+    assert any("puppeteer-core" in line for line in output)
+    assert manager._job_for(_spec("puppeteer")) is not None
+
+
+def test_install_puppeteer_without_npm_fails(qapp, monkeypatch):
+    manager = deps.DependencyManager()
+    monkeypatch.setattr(deps, "npm_cli_argv", lambda: None)
+    output: list[str] = []
+    manager.installOutput.connect(output.append)
+    assert manager._install_puppeteer() is False
+    assert any("npm" in line for line in output)
