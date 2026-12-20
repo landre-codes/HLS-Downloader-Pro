@@ -6,6 +6,37 @@ e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Fallback por navegador e privacidade
+
+- **Playwright embutido e instalável**: as builds empacotadas incluem o driver
+  Playwright (sem navegador); em desenvolvimento ele pode ser instalado ou
+  atualizado pelo botão em Configurações → Dependências.
+- **puppeteer-core instalável pela aplicação**: instalado via npm em
+  `<tools>/node` (sem admin/instalação global) quando Node.js/npm estão
+  presentes, com nome, versão e botão Instalar/Atualizar na lista de
+  dependências; a lista explica quando falta Node.js/npm.
+- **Fallback mais completo**: se o Playwright falhar, tenta Puppeteer; captura
+  `Content-Type` de respostas (HLS/DASH/mídia com URL sem extensão); bloqueia
+  requisições e destinos finais locais/privados em páginas públicas e limita o
+  tamanho das URLs coletadas.
+- **Correção de privacidade em redirecionamentos**: `Cookie` e `Referer` não
+  são mais reenviados a outra origem no download HTTP direto nem na miniatura
+  da página (recalculados a cada salto).
+- **Diagnóstico**: o relatório de ambiente agora mostra o navegador e o driver
+  do fallback detectados.
+
+### Termos de uso, consentimento e privacidade
+
+- **Consentimento no primeiro uso**: novo diálogo com Termos de uso e Aviso de
+  privacidade; o aceite só habilita após marcar a caixa, "Recusar e sair"
+  encerra o app e a aceitação fica em `settings.ini`
+  (`legal/accepted_version`). Nova versão dos documentos exige novo aceite.
+- **Documentos**: `TERMS_OF_USE.md` e `PRIVACY.md` (pt-BR), incluídos no
+  instalador, no ZIP portátil e no ZIP de fontes; reabertos em Sobre → Termos
+  e privacidade.
+- **Textos nos 13 idiomas** e avisos de terceiros atualizados (Playwright,
+  greenlet, Node.js e ferramentas opcionais).
+
 ## [1.6.1] - 2026-12-20 — fallback por navegador e correções
 
 ### Correções

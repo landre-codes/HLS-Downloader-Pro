@@ -24,6 +24,7 @@ from ..formats import (
 )
 from ..i18n import LANGUAGE_NAMES, LANGUAGES, is_rtl
 from ..integrity import cleanup_sidecars, set_sidecars_enabled
+from ..legal import LEGAL_VERSION
 from .signals import *
 
 
@@ -240,6 +241,23 @@ class SettingsMixin(BridgeSignals):
     @Property(str, notify=customCommandChanged)
     def customCommand(self) -> str:
         return self._custom_command
+
+    @Property(bool, notify=legalChanged)
+    def legalAccepted(self) -> bool:
+        """True quando a versão atual dos termos/privacidade foi aceita."""
+        return self._legal_accepted_version == LEGAL_VERSION
+
+    @Property(str, constant=True)
+    def legalVersion(self) -> str:
+        return LEGAL_VERSION
+
+    @Slot()
+    def acceptLegalTerms(self) -> None:
+        if self._legal_accepted_version == LEGAL_VERSION:
+            return
+        self._legal_accepted_version = LEGAL_VERSION
+        self._save("legal/accepted_version", LEGAL_VERSION)
+        self.legalChanged.emit()
 
     @Slot(str)
     def setCustomCommand(self, command: str) -> None:

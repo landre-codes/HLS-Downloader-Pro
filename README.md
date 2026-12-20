@@ -26,9 +26,10 @@ Downloader de vídeos (HLS / m3u8) com interface **Qt Quick (QML) + Material Des
 - **Aba Sobre**: versão, atualizações, licença GPLv3, repositório, issues e atalhos para logs/pasta de saída
 - **Termos técnicos**: codec, bitrate, container, preset, stream, playlist, checksum, encoder e afins permanecem em inglês para manter a nomenclatura da indústria
 - Baixa vídeos de URLs de playlist `.m3u8` e links de vídeo diretos
-- Fluxo de engenharia em camadas: **motor escolhido** (`yt-dlp` e variantes `yt-dlp-nightly`/`yt-dlp-aria2c`/`yt-dlp-ffmpeg`, `gallery-dl`, `you-get`, `get-sauce`, `svtplay-dl`, `aria2c`, `wget` ou comando próprio) → `yt-dlp` padrão como fallback → raspagem do HTML (`requests` + `BeautifulSoup`: Open Graph/Twitter, JSON-LD, JSON de player, `<video>/<source>`, `data-*`, base64, caminhos relativos e iframes) → `ffmpeg` (HLS/DASH) ou download HTTP direto → **fallback final por navegador do sistema** (Playwright/Puppeteer opcionais, sem navegador embutido)
+- Fluxo de engenharia em camadas: **motor escolhido** (`yt-dlp` e variantes `yt-dlp-nightly`/`yt-dlp-aria2c`/`yt-dlp-ffmpeg`, `gallery-dl`, `you-get`, `get-sauce`, `svtplay-dl`, `aria2c`, `wget` ou comando próprio) → `yt-dlp` padrão como fallback → raspagem do HTML (`requests` + `BeautifulSoup`: Open Graph/Twitter, JSON-LD, JSON de player, `<video>/<source>`, `data-*`, base64, caminhos relativos e iframes) → `ffmpeg` (HLS/DASH) ou download HTTP direto → **fallback final por navegador do sistema** (Playwright embutido/instalável e Puppeteer instalável, sem navegador embutido)
 - **Motor de download configurável**: em **Configurações → Downloads** você escolhe o motor; se ele falhar, o app tenta automaticamente o yt-dlp padrão e depois a raspagem/ffmpeg. O motor `custom` aceita um comando próprio com `{url}`, `{outdir}`, `{cookies}` e `{referer}`
-- **Gerenciador de dependências**: detecta `yt-dlp`, `ffmpeg`, `requests`, `beautifulsoup4`, `PySide6` e os motores opcionais (`aria2c`, `wget`, `gallery-dl`, `you-get`, `get-sauce`, `svtplay-dl`) e permite **instalar/atualizar** direto na aba Configurações → Dependências (com confirmação), incluindo a escolha do **canal do yt-dlp** (Estável / Nightly / Master)
+- **Gerenciador de dependências**: detecta `yt-dlp`, `ffmpeg`, `requests`, `beautifulsoup4`, `PySide6`, os motores opcionais (`aria2c`, `wget`, `gallery-dl`, `you-get`, `get-sauce`, `svtplay-dl`) e o fallback por navegador (`playwright`, `puppeteer-core`) e permite **instalar/atualizar** direto na aba Configurações → Dependências (com confirmação), incluindo a escolha do **canal do yt-dlp** (Estável / Nightly / Master)
+- **Consentimento e privacidade**: no primeiro uso o app exige aceite dos **Termos de uso** e do **Aviso de privacidade** (`TERMS_OF_USE.md`/`PRIVACY.md`), reabríveis na aba Sobre; sem telemetria e com dados locais
 - **Rede amigável ao WiFi**: limite de velocidade (`--limit-rate`) e conexões por download (`--concurrent-fragments`) configuráveis — evita derrubar o WiFi de roteadores domésticos em downloads pesados
 - **Extensões incomuns (`.php`, `.aspx`, ...)**: quando o yt-dlp recusa a URL por segurança (CVE-2024-38519), o app **não** reativa `allow-unsafe-ext`; informa a recusa e mantém o fluxo seguro de raspagem/ffmpeg
 - Múltiplos downloads simultâneos, com **pausar a fila** (os downloads ativos continuam), **retomar** e **cancelar** (individual ou tudo)
@@ -54,7 +55,7 @@ Downloader de vídeos (HLS / m3u8) com interface **Qt Quick (QML) + Material Des
 - ffmpeg (fallback + miniaturas)
 - requests + beautifulsoup4 (opcionais em runtime; incluídas nas dependências pip e no build empacotado para habilitar o fallback de raspagem)
 - Motores opcionais: `aria2c`, `wget`, `gallery-dl`, `you-get`, `get-sauce` e `svtplay-dl` (detectados/instalados em Configurações → Dependências)
-- Fallback por navegador (opcional): Playwright para Python **ou** Puppeteer/Puppeteer-Core para Node, usando um Chrome/Edge/Brave/Chromium já instalado (nenhum navegador é baixado pelo app)
+- Fallback por navegador: Playwright já vem embutido nas builds empacotadas (e é instalável via pip em desenvolvimento); Puppeteer/Puppeteer-Core é instalável pela própria aplicação quando há Node.js/npm — sempre usando um Chrome/Edge/Brave/Chromium já instalado (nenhum navegador é baixado pelo app)
 
 Todas podem ser instaladas pelo próprio app (Configurações → Dependências).
 
@@ -200,29 +201,68 @@ versão e botões **Instalar/Atualizar** — sem exigir conhecimento de Python:
 - **aria2c / wget**: instalados pelo gerenciador de pacotes disponível
   (`winget`/`choco`/`scoop`, `brew`, `apt`/`dnf`/`pacman`), tentando em
   sequência.
+- **playwright**: já vem embutido no executável empacotado (driver Python/Node,
+  sem navegadores); em ambiente de desenvolvimento pode ser instalado/atualizado
+  via pip pelo botão da lista.
+- **puppeteer-core**: instalado pelo próprio app via npm na pasta de
+  ferramentas (`<tools>/node/node_modules`), sem exigir administrador nem
+  instalação global. Requer **Node.js/npm** já presentes na máquina; baixa
+  apenas o pacote JS (~5 MiB), sem navegador.
 
 Na primeira execução, se faltar algo obrigatório, o app **pergunta** se deseja
 instalar agora (e não volta a perguntar depois que você escolhe "continuar").
 
-### Fallback por navegador (opcional)
+### Fallback por navegador
 
 Quando o motor escolhido, o `yt-dlp` padrão e a raspagem estática não encontram
 mídia, o app pode renderizar a página em um navegador Chromium **já instalado**
 (Chrome, Edge, Brave, Chromium ou Vivaldi; no Windows tenta primeiro o
 navegador padrão do usuário) em modo headless, com contexto limpo (sem o perfil
-nem os cookies do navegador) e tempo limitado. As requisições de rede e o DOM
-renderizado viram candidatos para o fluxo normal (`yt-dlp` → `ffmpeg` → HTTP
-direto).
+nem os cookies do navegador) e tempo limitado. As requisições de rede, os
+`Content-Type` de mídia (inclusive URLs sem extensão) e o DOM renderizado viram
+candidatos para o fluxo normal (`yt-dlp` → `ffmpeg` → HTTP direto).
 
-Requer um driver já instalado no ambiente:
-
-- **Playwright (Python)**: `pip install playwright` — o app usa
-  `executable_path` do navegador do sistema e **não** roda
-  `playwright install` (nada de navegador embutido);
-- **ou Puppeteer (Node)**: `npm install -g puppeteer-core` (ou `puppeteer`)
-  com `node` no PATH.
+- **Playwright**: embutido nas builds empacotadas; instalável via pip em
+  desenvolvimento (Configurações → Dependências). O app usa `executable_path`
+  do navegador do sistema e **não** roda `playwright install` (nada de
+  navegador embutido).
+- **Puppeteer (`puppeteer-core`)**: instalável pela própria aplicação quando
+  `node`/`npm` estão no PATH; fica em `<tools>/node`. Se o Playwright falhar, o
+  app tenta o Puppeteer.
+- **Política de rede**: em páginas públicas, requisições e redirecionamentos
+  para loopback/rede local são bloqueados também durante a renderização.
 
 Sem driver ou navegador compatível, o fallback é ignorado sem erro.
+
+> **Limitações**: sites com DRM (Widevine/PlayReady), desafios anti-bot
+> (Cloudflare/CAPTCHA) ou que exigem login interativo podem continuar sem
+> suporte. O app não contorna DRM nem proteções de acesso.
+
+## Termos de uso, privacidade e consentimento
+
+No primeiro uso — e sempre que a versão dos documentos mudar — o app exibe um
+diálogo com os **Termos de uso** e o **Aviso de privacidade**; o botão de
+aceite só habilita após marcar a caixa de ciência, e "Recusar e sair" encerra o
+aplicativo. O aceite fica em `settings.ini` (`legal/accepted_version`). Os
+documentos completos ficam em [`TERMS_OF_USE.md`](TERMS_OF_USE.md) e
+[`PRIVACY.md`](PRIVACY.md), são incluídos no instalador/ZIP portátil e podem
+ser reabertos em **Sobre → Termos e privacidade**.
+
+Resumo de privacidade:
+
+- **Sem telemetria**: o app não envia dados de uso, histórico nem URLs ao
+  desenvolvedor;
+- **Dados locais**: configurações, fila, catálogo, sidecars e logs ficam no seu
+  computador; cookies são referenciados apenas por navegador/caminho;
+- **Logs redigidos**: tokens em URLs, `Authorization`, `Cookie` e caminhos de
+  `cookies.txt` são mascarados antes de gravar;
+- **Rede mínima**: conexões só aos sites baixados, fontes oficiais de
+  ferramentas (com SHA-256/manifesto Ed25519 quando aplicável) e GitHub ao
+  verificar atualizações manualmente;
+- **Sem criptografia própria**: os arquivos locais não são cifrados pelo app;
+  use as permissões do sistema operacional e criptografia de disco (BitLocker,
+  FileVault, LUKS) se precisar de proteção em repouso — veja detalhes em
+  [`PRIVACY.md`](PRIVACY.md).
 
 ## Modo portátil
 
@@ -270,6 +310,8 @@ ou a interface parecer cortada:
 python diagnostico.py
 # no executável empacotado:
 HLS-Downloader-Pro.exe --diagnose
+# testar o fallback por navegador em uma URL específica (código 0 = achou mídia):
+HLS-Downloader-Pro.exe --browser-probe "https://site.example/video"
 ```
 
 Gera `diagnostico-hlsdl.txt` ao lado do projeto (em dev) ou na pasta de
@@ -443,7 +485,8 @@ python scripts/dev/layout_debug.py       # dump da geometria do layout
 | `hlsdl/jobs.py` | Ciclo de vida compartilhado de QThreads |
 | `hlsdl/persistence.py`, `hlsdl/cli.py` | Fila persistente e automação headless |
 | `hlsdl/naming.py`, `hlsdl/urlutils.py` | Nomes de arquivo e URLs |
-| `hlsdl/services/` | Scraper HTML, fallback por navegador (Playwright/Puppeteer) e utilitários de processo/ffmpeg |
+| `hlsdl/services/` | Scraper HTML, fallback por navegador (Playwright/Puppeteer + Node), utilitários de processo/ffmpeg |
+| `hlsdl/legal.py`, `TERMS_OF_USE.md`, `PRIVACY.md` | Versão do consentimento e documentos legais/de privacidade |
 | `hlsdl/diagnostics.py`, `diagnostico.py` | Relatório de ambiente, telas, escala, ferramentas e encoders |
 | `hlsdl/exporter.py`, `exportar.py` | Pacotes de código-fonte/portátil e `SHA256SUMS.txt` |
 | `hlsdl/ui/main.qml` | Shell da janela: título, abas, atalhos, drop zone e tema |

@@ -58,11 +58,20 @@ SOURCE_FILES = (
     "CHANGELOG.md",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
+    "TERMS_OF_USE.md",
+    "PRIVACY.md",
     "diagnostico.py",
     "exportar.py",
     "iniciar.cmd",
 )
-DOC_FILES = ("README.md", "CHANGELOG.md", "LICENSE", "THIRD_PARTY_NOTICES.md")
+DOC_FILES = (
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "TERMS_OF_USE.md",
+    "PRIVACY.md",
+)
 
 
 def version() -> str:

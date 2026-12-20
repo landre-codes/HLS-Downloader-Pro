@@ -45,7 +45,10 @@ def test_export_source_zip_and_checksums(tmp_path):
         "scripts/gen_version_info.py",
         "scripts/gen_sbom.py",
         "THIRD_PARTY_NOTICES.md",
+        "TERMS_OF_USE.md",
+        "PRIVACY.md",
         "LICENSE",
+        "LICENSES/Apache-2.0.txt",
         "LICENSES/edge-MIT.txt",
         "LICENSES/LGPL-3.0.txt",
     }
@@ -71,7 +74,8 @@ def test_portable_contains_runtime_and_licenses_only(tmp_path, monkeypatch):
     with zipfile.ZipFile(portable) as archive:
         assert set(name for name in archive.namelist() if not name.endswith("/")) == {
             exe.name, "_internal/runtime.dll", "portable.flag", "LEIA-ME.txt",
-            *exporter.DOC_FILES, "LICENSES/edge-MIT.txt", "LICENSES/LGPL-3.0.txt",
+            *exporter.DOC_FILES, "LICENSES/Apache-2.0.txt",
+            "LICENSES/edge-MIT.txt", "LICENSES/LGPL-3.0.txt",
         }
 
 

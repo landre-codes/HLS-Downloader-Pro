@@ -123,6 +123,9 @@ class Bridge(
         self._deps_prompt_dismissed = self._setting_bool(
             "deps/prompt_dismissed", False
         )
+        self._legal_accepted_version = str(
+            self._settings.value("legal/accepted_version", "") or ""
+        ).strip()
         stored_lang = str(self._settings.value("i18n/language", "") or "").strip()
         self._lang = detect_language(stored_lang)
         self._apply_layout_direction()

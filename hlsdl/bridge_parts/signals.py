@@ -25,6 +25,7 @@ class BridgeSignals:
     ytdlpVariantChanged = Signal(str)
     engineChanged = Signal(str)
     customCommandChanged = Signal(str)
+    legalChanged = Signal()
     lastItemChanged = Signal()
     playlistChanged = Signal()
     playlistLoadingChanged = Signal(bool)
@@ -70,6 +71,7 @@ namingModeChanged = BridgeSignals.namingModeChanged
 ytdlpVariantChanged = BridgeSignals.ytdlpVariantChanged
 engineChanged = BridgeSignals.engineChanged
 customCommandChanged = BridgeSignals.customCommandChanged
+legalChanged = BridgeSignals.legalChanged
 lastItemChanged = BridgeSignals.lastItemChanged
 playlistChanged = BridgeSignals.playlistChanged
 playlistLoadingChanged = BridgeSignals.playlistLoadingChanged
@@ -92,6 +94,6 @@ depsInstallFinished = BridgeSignals.depsInstallFinished
 similarityChanged = BridgeSignals.similarityChanged
 recoveryChanged = BridgeSignals.recoveryChanged
 
-__all__ = ["BridgeSignals"] + ['statsChanged', 'notifyText', 'outputFolderChanged', 'darkChanged', 'concurrencyChanged', 'limitRateChanged', 'fragmentsChanged', 'cookiesEnabledChanged', 'cookiesBrowserIndexChanged', 'cookiesFileChanged', 'languageChanged', 'queueActiveChanged', 'queuePausedChanged', 'formatModeChanged', 'qualityChanged', 'containerChanged', 'codecChanged', 'compressLevelChanged', 'namingModeChanged', 'ytdlpVariantChanged', 'engineChanged', 'customCommandChanged', 'lastItemChanged', 'playlistChanged', 'playlistLoadingChanged', 'compressionStatsChanged', 'compressionStateChanged', 'compressionConfigChanged', 'compressionEncodersChanged', 'compressionEffectiveEncoderChanged', 'compressionQsvDevicesChanged', 'compressionQualityPromptChanged',
+__all__ = ["BridgeSignals"] + ['statsChanged', 'notifyText', 'outputFolderChanged', 'darkChanged', 'concurrencyChanged', 'limitRateChanged', 'fragmentsChanged', 'cookiesEnabledChanged', 'cookiesBrowserIndexChanged', 'cookiesFileChanged', 'languageChanged', 'queueActiveChanged', 'queuePausedChanged', 'formatModeChanged', 'qualityChanged', 'containerChanged', 'codecChanged', 'compressLevelChanged', 'namingModeChanged', 'ytdlpVariantChanged', 'engineChanged', 'customCommandChanged', 'legalChanged', 'lastItemChanged', 'playlistChanged', 'playlistLoadingChanged', 'compressionStatsChanged', 'compressionStateChanged', 'compressionConfigChanged', 'compressionEncodersChanged', 'compressionEffectiveEncoderChanged', 'compressionQsvDevicesChanged', 'compressionQualityPromptChanged',
     'compressionScanChanged', 'compressionScanFinished', 'backupLibraryChanged', 'sidecarsChanged', 'updateChanged', 'updateProgressChanged', 'depsChanged', 'depsOutput', 'depsInstallFinished', 'similarityChanged', 'recoveryChanged']
 

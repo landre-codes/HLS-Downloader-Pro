@@ -318,6 +318,14 @@ ApplicationWindow {
     function openConfirmCancel() { confirmCancel.open() }
     function openConfirmClear() { confirmClear.open() }
     function openConfirmUpdate() { confirmUpdate.open() }
+    function openLegalDialog() {
+        legalDialog.firstRun = !bridge.legalAccepted
+        legalDialog.open()
+    }
+    function afterLegalAccepted() {
+        root.maybeShowDepsPrompt()
+        root.maybeShowRecovery()
+    }
 
     function startSingle() {
         var value = singleUrl.text.trim()
@@ -538,14 +546,18 @@ ApplicationWindow {
     Connections {
         target: bridge
         function onLanguageChanged() { retranslate() }
-        function onDepsChanged() { root.maybeShowDepsPrompt() }
-        function onRecoveryChanged() { root.maybeShowRecovery() }
+        function onDepsChanged() { if (bridge.legalAccepted) root.maybeShowDepsPrompt() }
+        function onRecoveryChanged() { if (bridge.legalAccepted) root.maybeShowRecovery() }
     }
     Component.onCompleted: {
         retranslate()
         bridge.refreshStats()
-        root.maybeShowDepsPrompt()
-        root.maybeShowRecovery()
+        if (bridge.legalAccepted) {
+            root.maybeShowDepsPrompt()
+            root.maybeShowRecovery()
+        } else {
+            root.openLegalDialog()
+        }
     }
 
     Material.theme: root.dark ? Material.Dark : Material.Light
@@ -1262,5 +1274,12 @@ ApplicationWindow {
         appRoot: root
         strings: root.strings
         backend: root.bridgeApi
+    }
+
+    LegalDialog {
+        id: legalDialog
+        objectName: "legalDialog"
+        appRoot: root
+        strings: root.strings
     }
 }

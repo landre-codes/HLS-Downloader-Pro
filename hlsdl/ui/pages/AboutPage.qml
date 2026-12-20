@@ -307,6 +307,16 @@ Item {
                             onClicked: Qt.openUrlExternally(page.projectUrl + "/issues")
                         }
                         AppButton {
+                            objectName: "aboutLegalButton"
+                            text: strings.legal_about_button
+                            variant: "secondary"
+                            icon.source: appRoot.iconPath("shield")
+                            icon.width: 16
+                            icon.height: 16
+                            display: AbstractButton.TextBesideIcon
+                            onClicked: appRoot.openLegalDialog()
+                        }
+                        AppButton {
                             text: strings.about_dependencies
                             variant: "secondary"
                             icon.source: appRoot.iconPath("package")
