@@ -24,6 +24,7 @@ import hmac
 import json
 import logging
 import os
+import platform
 import re
 import shutil
 import stat
@@ -41,6 +42,7 @@ from dataclasses import dataclass
 from PySide6.QtCore import QObject, Signal
 
 from . import config
+from .engines import find_tool_binary
 from .services.procutils import popen_kwargs, spawn_kwargs, terminate_tree, wait_or_kill
 
 log = logging.getLogger("hlsdl")
@@ -73,6 +75,21 @@ FFMPEG_LINUX_MD5 = FFMPEG_LINUX_TAR + ".md5"
 # não autenticado e só roda com consentimento explícito.
 FFMPEG_MAC_SHA256: dict[str, str] = {}
 _FFMPEG_MAC_UNVERIFIED_ENV = "HLSDL_ALLOW_UNVERIFIED_FFMPEG"
+
+# get-sauce (Go) publica binários por plataforma e um checksums.txt SHA-256.
+GETSAUCE_RELEASES_API = (
+    "https://api.github.com/repos/gan-of-culture/get-sauce/releases/latest"
+)
+GETSAUCE_ASSET_SUFFIXES = {
+    ("windows", "amd64"): "Windows_x86_64.zip",
+    ("windows", "arm64"): "Windows_arm64.zip",
+    ("windows", "386"): "Windows_i386.zip",
+    ("linux", "amd64"): "Linux_x86_64.tar.gz",
+    ("linux", "arm64"): "Linux_arm64.tar.gz",
+    ("linux", "386"): "Linux_i386.tar.gz",
+    ("darwin", "amd64"): "Darwin_x86_64.tar.gz",
+    ("darwin", "arm64"): "Darwin_arm64.tar.gz",
+}
 
 _HEX_DIGEST = re.compile(r"^[0-9a-fA-F]{32,128}$")
 _HASH_CHUNK = 1024 * 1024
@@ -188,7 +205,7 @@ def verify_checksum(
 class ToolSpec:
     key: str
     name: str
-    kind: str  # "ytdlp" | "binary" | "pip"
+    kind: str  # "ytdlp" | "binary" | "pip" | "cli" | "getsauce"
     module: str | None = None
     dist: str | None = None
     bins: tuple = ()
@@ -201,6 +218,21 @@ SPECS: list[ToolSpec] = [
              required=True, description="Motor principal de download"),
     ToolSpec("ffmpeg", "ffmpeg", "binary", bins=("ffmpeg", "ffprobe"), required=True,
              description="Merge de vídeo+áudio, fallback HLS e miniaturas"),
+    ToolSpec("aria2c", "aria2c", "binary", bins=("aria2c",), required=False,
+             description="Downloader externo (yt-dlp-aria2c e motor aria2c)"),
+    ToolSpec("wget", "wget", "binary", bins=("wget",), required=False,
+             description="Downloader HTTP direto (motor wget)"),
+    ToolSpec("gallery-dl", "gallery-dl", "cli", module="gallery_dl", dist="gallery-dl",
+             bins=("gallery-dl",), required=False,
+             description="Motor alternativo para galerias e mídia embutida"),
+    ToolSpec("you-get", "you-get", "cli", module="you_get", dist="you-get",
+             bins=("you-get",), required=False,
+             description="Motor alternativo para sites de vídeo"),
+    ToolSpec("getsauce", "get-sauce", "getsauce", bins=("get-sauce", "getsauce"),
+             required=False, description="Motor alternativo para sites específicos"),
+    ToolSpec("svtplay-dl", "svtplay-dl", "cli", module="svtplay_dl", dist="svtplay-dl",
+             bins=("svtplay-dl",), required=False,
+             description="Motor alternativo para emissoras e streaming"),
     ToolSpec("requests", "requests", "pip", module="requests", dist="requests", required=False,
              description="Raspagem do HTML (fallback)"),
     ToolSpec("bs4", "beautifulsoup4", "pip", module="bs4", dist="beautifulsoup4", required=False,
@@ -296,6 +328,17 @@ def _binary_version(spec: ToolSpec, path: str) -> str:
             lines = (out.stdout or "").splitlines()
             if lines:
                 return lines[0].replace("ffmpeg version ", "").split(" ")[0]
+        elif spec.key == "getsauce":
+            out = subprocess.run(
+                [path, "-v"], capture_output=True, text=True, timeout=10,
+                encoding="utf-8", errors="replace", **popen_kwargs(),
+            )
+            text = (out.stdout or "") + (out.stderr or "")
+            for line in text.splitlines():
+                cleaned = line.strip()
+                if cleaned:
+                    return cleaned[:60]
+            return ""
         else:
             out = subprocess.run(
                 [path, "--version"], capture_output=True, text=True, timeout=10,
@@ -336,6 +379,64 @@ def _can_download_ffmpeg() -> bool:
     return os.name == "nt" or sys.platform in ("linux", "darwin")
 
 
+def _getsauce_platform_key() -> tuple[str, str]:
+    """Plataforma/arquitetura no vocabulário dos assets do get-sauce."""
+    if os.name == "nt":
+        system = "windows"
+    elif sys.platform == "darwin":
+        system = "darwin"
+    else:
+        system = "linux"
+    machine = platform.machine().lower()
+    if machine in ("x86_64", "amd64", "x64"):
+        arch = "amd64"
+    elif machine in ("aarch64", "arm64"):
+        arch = "arm64"
+    elif machine in ("i386", "i686", "x86"):
+        arch = "386"
+    else:
+        arch = machine
+    return system, arch
+
+
+def _package_commands_for(spec: ToolSpec) -> list[list[str]]:
+    """Comandos candidatos do gerenciador de pacotes para ferramentas binárias."""
+    key = spec.key
+    if key == "ffmpeg":
+        cmd = _ffmpeg_package_command()
+        return [cmd] if cmd else []
+    if key not in ("aria2c", "wget"):
+        return []
+    package = "aria2" if key == "aria2c" else "wget"
+    commands: list[list[str]] = []
+    if os.name == "nt":
+        if shutil.which("winget"):
+            winget_id = "aria2.aria2" if key == "aria2c" else "GNU.Wget"
+            commands.append([
+                "winget", "install", "--id", winget_id, "-e", "--force",
+                "--accept-source-agreements", "--accept-package-agreements",
+            ])
+        if shutil.which("choco"):
+            commands.append(["choco", "install", package, "-y"])
+        if shutil.which("scoop"):
+            commands.append(["scoop", "install", package])
+        return commands
+    if sys.platform == "darwin":
+        if shutil.which("brew"):
+            commands.append(["brew", "install", package])
+        return commands
+    prefix = ["pkexec"] if shutil.which("pkexec") else (
+        ["sudo"] if shutil.which("sudo") else []
+    )
+    if shutil.which("apt-get"):
+        commands.append(prefix + ["apt-get", "install", "-y", package])
+    if shutil.which("dnf"):
+        commands.append(prefix + ["dnf", "install", "-y", package])
+    if shutil.which("pacman"):
+        commands.append(prefix + ["pacman", "-S", "--noconfirm", package])
+    return commands
+
+
 def _strategy(spec: ToolSpec, variant: str = "stable") -> str:
     """Estratégia de instalação/atualização para uma ferramenta."""
     if spec.key == "ytdlp":
@@ -345,7 +446,7 @@ def _strategy(spec: ToolSpec, variant: str = "stable") -> str:
         if not config.is_frozen() and _pip_available():
             return "pip"          # dev: mantém o pacote atualizado
         return "download"         # empacotado: binário autônomo
-    if spec.kind == "binary":
+    if spec.key == "ffmpeg":
         if os.name == "nt":
             # Windows: prefere o build estático gerenciado pelo app. Evita o
             # falso "já instalado" do winget e o PATH que só atualiza após
@@ -357,7 +458,19 @@ def _strategy(spec: ToolSpec, variant: str = "stable") -> str:
         if _ffmpeg_package_command():
             return "package"
         return "download" if _can_download_ffmpeg() else "none"
-    # outros pacotes pip
+    if spec.key == "getsauce":
+        return "download" if _getsauce_platform_key() in GETSAUCE_ASSET_SUFFIXES else "none"
+    if spec.kind == "cli":
+        # Ferramentas Python opcionais: instaláveis via pip em dev; em build
+        # empacotado só são detectadas se o usuário já tiver o binário.
+        if config.is_frozen():
+            return "none"
+        return "pip" if _pip_available() else "none"
+    if spec.kind == "binary":
+        # aria2c/wget: somente gerenciador de pacotes (sem download estático
+        # sem checksum verificado).
+        return "package" if _package_commands_for(spec) else "none"
+    # outros pacotes pip (requests/bs4/pyside6)
     if config.is_frozen():
         return "bundled"
     return "pip" if _pip_available() else "none"
@@ -432,6 +545,23 @@ class DependencyManager(QObject):
             status.path = ffmpeg or ffprobe or ""
             if ffmpeg:
                 status.version = _binary_version(spec, ffmpeg)
+        elif spec.kind == "cli":
+            # Ferramenta Python opcional (gallery-dl, you-get, svtplay-dl):
+            # pode estar instalada como script no ambiente Python ou no PATH.
+            binary = find_tool_binary(spec.bins)
+            module = _module_found(spec.module)
+            status.found = bool(binary) or module
+            if binary:
+                status.path = binary
+                status.version = _binary_version(spec, binary)
+            elif module:
+                status.version = _module_version(spec.dist or "")
+        elif spec.kind == "getsauce":
+            path = find_tool_binary(spec.bins)
+            status.found = bool(path)
+            status.path = path
+            if path:
+                status.version = _binary_version(spec, path)
         else:
             path = _binary_path(spec)
             status.found = bool(path)
@@ -494,12 +624,21 @@ class DependencyManager(QObject):
         if strategy == "download":
             if spec.key == "ytdlp":
                 return self._install_ytdlp
+            if spec.key == "getsauce":
+                return self._install_getsauce
             return self._install_ffmpeg
-        if strategy in ("pip", "package"):
+        if strategy == "pip":
             cmd = self._command_for(spec)
             if not cmd:
                 return None
             return lambda: self._run_install(cmd)
+        if strategy == "package":
+            if spec.key == "ffmpeg":
+                cmd = _ffmpeg_package_command()
+                if not cmd:
+                    return None
+                return lambda: self._run_install(cmd)
+            return lambda: self._install_package_chain(spec)
         return None
 
     def _command_for(self, spec: ToolSpec) -> list[str] | None:
@@ -510,11 +649,26 @@ class DependencyManager(QObject):
             if self.variant == "nightly":
                 cmd += ["--pre"]
             return cmd + ["yt-dlp"]
-        if spec.kind == "pip":
+        if spec.kind in ("pip", "cli"):
             if not _pip_available():
                 return None
             return [sys.executable, "-m", "pip", "install", "--upgrade", spec.dist or spec.name]
-        return _ffmpeg_package_command()
+        if spec.key == "ffmpeg":
+            return _ffmpeg_package_command()
+        commands = _package_commands_for(spec)
+        return commands[0] if commands else None
+
+    def _install_package_chain(self, spec: ToolSpec) -> bool:
+        """Tenta os gerenciadores de pacotes disponíveis em sequência."""
+        for cmd in _package_commands_for(spec):
+            if self._cancel:
+                return False
+            if self._run_install(cmd):
+                return True
+            if self._cancel:
+                return False
+            self.installOutput.emit(self._tr("dep_log_trying_next_package"))
+        return False
 
     def _run_job(self, key: str, name: str, job) -> None:
         ok = False
@@ -673,6 +827,71 @@ class DependencyManager(QObject):
             config.ensure_tools_on_path()
         return ok
 
+    def _fetch_json(self, url: str, timeout: int = 30) -> dict:
+        """Baixa um JSON pequeno (ex.: metadados de release do GitHub)."""
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"},
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+    def _install_getsauce(self) -> bool:
+        """Baixa o get-sauce da release oficial e verifica o SHA-256."""
+        suffix = GETSAUCE_ASSET_SUFFIXES.get(_getsauce_platform_key())
+        if not suffix:
+            raise RuntimeError(self._tr("dep_log_no_asset", name="get-sauce"))
+        release = self._fetch_json(GETSAUCE_RELEASES_API)
+        assets = release.get("assets") or []
+        asset = next(
+            (a for a in assets if str(a.get("name") or "").endswith(suffix)), None
+        )
+        checksums = next(
+            (a for a in assets if str(a.get("name") or "") == "checksums.txt"), None
+        )
+        if not asset or not checksums:
+            raise RuntimeError(self._tr("dep_log_no_asset", name="get-sauce"))
+        asset_name = str(asset.get("name") or "")
+        asset_url = str(asset.get("browser_download_url") or "")
+        checksums_url = str(checksums.get("browser_download_url") or "")
+        if not asset_url or not checksums_url:
+            raise RuntimeError(self._tr("dep_log_url_missing", name="get-sauce"))
+        target_dir = config.tools_dir()
+        os.makedirs(target_dir, exist_ok=True)
+        tmp_dir = tempfile.mkdtemp(prefix="hlsdl-getsauce-")
+        exe_name = "get-sauce.exe" if os.name == "nt" else "get-sauce"
+        try:
+            archive = os.path.join(tmp_dir, asset_name)
+            self._download(asset_url, archive)
+            self._verify_download(
+                archive, checksums_url, asset=asset_name, algorithm="sha256"
+            )
+            found = self._extract_members(
+                archive, {exe_name, "get-sauce", "get-sauce.exe"}, target_dir
+            )
+            if exe_name not in found:
+                alt = next(
+                    (n for n in ("get-sauce.exe", "get-sauce") if n in found), ""
+                )
+                if alt:
+                    os.replace(
+                        os.path.join(target_dir, alt),
+                        os.path.join(target_dir, exe_name),
+                    )
+                    found.add(exe_name)
+            target = os.path.join(target_dir, exe_name)
+            ok = exe_name in found and os.path.isfile(target) and os.path.getsize(target) > 0
+            self.installOutput.emit(
+                self._tr("dep_log_installed", name="get-sauce", path=target)
+                if ok
+                else self._tr("dep_log_install_failed", name="get-sauce")
+            )
+            if ok:
+                config.ensure_tools_on_path()
+            return ok
+        finally:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+
     def _extract_members(self, archive: str, wanted: set, target_dir: str) -> set:
         found: set = set()
         os.makedirs(target_dir, exist_ok=True)
@@ -699,6 +918,16 @@ class DependencyManager(QObject):
                 except OSError:
                     pass
 
+        def extract_tar(tf) -> None:
+            for member in tf.getmembers():
+                base = os.path.basename(member.name)
+                if member.isfile() and base in wanted:
+                    src = tf.extractfile(member)
+                    if src is None:
+                        continue
+                    with src:
+                        install_member(src, base)
+
         if archive.endswith(".zip"):
             with zipfile.ZipFile(archive) as zf:
                 for info in zf.infolist():
@@ -706,16 +935,12 @@ class DependencyManager(QObject):
                     if base in wanted:
                         with zf.open(info) as src:
                             install_member(src, base)
+        elif archive.endswith((".tar.gz", ".tgz")):
+            with tarfile.open(archive, "r:gz") as tf:
+                extract_tar(tf)
         else:
             with tarfile.open(archive, "r:xz") as tf:
-                for member in tf.getmembers():
-                    base = os.path.basename(member.name)
-                    if member.isfile() and base in wanted:
-                        src = tf.extractfile(member)
-                        if src is None:
-                            continue
-                        with src:
-                            install_member(src, base)
+                extract_tar(tf)
         return found
 
     @staticmethod

@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QFileDialog
 
 from ..config import BROWSERS, backup_library_dir, is_portable
 from ..deps import YTDLP_VARIANTS
+from ..engines import DEFAULT_ENGINE, ENGINE_KEYS
 from ..formats import (
     AUDIO_CONTAINERS,
     CODECS,
@@ -220,6 +221,36 @@ class SettingsMixin(BridgeSignals):
         self.single_manager.setNamingMode(mode)
         self._save("naming/mode", mode)
         self.namingModeChanged.emit(mode)
+
+    @Property(str, notify=engineChanged)
+    def engine(self) -> str:
+        return self._engine
+
+    @Slot(str)
+    def setEngine(self, engine: str) -> None:
+        engine = engine if engine in ENGINE_KEYS else DEFAULT_ENGINE
+        if engine == self._engine:
+            return
+        self._engine = engine
+        self.manager.setEngine(engine)
+        self.single_manager.setEngine(engine)
+        self._save("download/engine", engine)
+        self.engineChanged.emit(engine)
+
+    @Property(str, notify=customCommandChanged)
+    def customCommand(self) -> str:
+        return self._custom_command
+
+    @Slot(str)
+    def setCustomCommand(self, command: str) -> None:
+        command = (command or "").strip()
+        if command == self._custom_command:
+            return
+        self._custom_command = command
+        self.manager.setCustomCommand(command)
+        self.single_manager.setCustomCommand(command)
+        self._save("download/custom_command", command)
+        self.customCommandChanged.emit(command)
 
     @Property(str, notify=ytdlpVariantChanged)
     def ytdlpVariant(self) -> str:

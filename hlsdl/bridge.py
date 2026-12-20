@@ -45,6 +45,7 @@ from .compress import (
 from .config import BROWSERS, journals_dir, queue_state_path, user_config_dir
 from .config import settings_path as default_settings_path
 from .deps import YTDLP_VARIANTS, DependencyManager
+from .engines import DEFAULT_ENGINE, ENGINE_KEYS
 from .formats import (
     AUDIO_CONTAINERS,
     CODECS,
@@ -150,6 +151,12 @@ class Bridge(
         self._ytdlp_variant = str(self._settings.value("deps/ytdlp_variant", "stable"))
         if self._ytdlp_variant not in YTDLP_VARIANTS:
             self._ytdlp_variant = "stable"
+        self._engine = str(self._settings.value("download/engine", DEFAULT_ENGINE))
+        if self._engine not in ENGINE_KEYS:
+            self._engine = DEFAULT_ENGINE
+        self._custom_command = str(
+            self._settings.value("download/custom_command", "")
+        ).strip()
 
         self._deps_list: list[dict] = []
         self._deps_busy = False
@@ -323,6 +330,8 @@ class Bridge(
             target.setCodec(self._codec)
             target.setCompressLevel(self._compress_level)
             target.setNamingMode(self._naming_mode)
+            target.setEngine(self._engine)
+            target.setCustomCommand(self._custom_command)
 
         # Restore only after every stats/state signal is connected.
         self._restore_queue_state()

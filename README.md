@@ -26,8 +26,9 @@ Downloader de vídeos (HLS / m3u8) com interface **Qt Quick (QML) + Material Des
 - **Aba Sobre**: versão, atualizações, licença GPLv3, repositório, issues e atalhos para logs/pasta de saída
 - **Termos técnicos**: codec, bitrate, container, preset, stream, playlist, checksum, encoder e afins permanecem em inglês para manter a nomenclatura da indústria
 - Baixa vídeos de URLs de playlist `.m3u8` e links de vídeo diretos
-- Fluxo de engenharia em camadas: `yt-dlp` → raspagem do HTML (`requests` + `BeautifulSoup`) → `ffmpeg` como fallback final
-- **Gerenciador de dependências**: detecta `yt-dlp`, `ffmpeg`, `requests`, `beautifulsoup4` e `PySide6` e permite **instalar/atualizar** direto na aba Configurações → Dependências (com confirmação), incluindo a escolha do **canal do yt-dlp** (Estável / Nightly / Master)
+- Fluxo de engenharia em camadas: **motor escolhido** (`yt-dlp` e variantes `yt-dlp-nightly`/`yt-dlp-aria2c`/`yt-dlp-ffmpeg`, `gallery-dl`, `you-get`, `get-sauce`, `svtplay-dl`, `aria2c`, `wget` ou comando próprio) → `yt-dlp` padrão como fallback → raspagem do HTML (`requests` + `BeautifulSoup`: Open Graph/Twitter, JSON-LD, JSON de player, `<video>/<source>`, `data-*`, base64, caminhos relativos e iframes) → `ffmpeg` (HLS/DASH) ou download HTTP direto
+- **Motor de download configurável**: em **Configurações → Downloads** você escolhe o motor; se ele falhar, o app tenta automaticamente o yt-dlp padrão e depois a raspagem/ffmpeg. O motor `custom` aceita um comando próprio com `{url}`, `{outdir}`, `{cookies}` e `{referer}`
+- **Gerenciador de dependências**: detecta `yt-dlp`, `ffmpeg`, `requests`, `beautifulsoup4`, `PySide6` e os motores opcionais (`aria2c`, `wget`, `gallery-dl`, `you-get`, `get-sauce`, `svtplay-dl`) e permite **instalar/atualizar** direto na aba Configurações → Dependências (com confirmação), incluindo a escolha do **canal do yt-dlp** (Estável / Nightly / Master)
 - **Rede amigável ao WiFi**: limite de velocidade (`--limit-rate`) e conexões por download (`--concurrent-fragments`) configuráveis — evita derrubar o WiFi de roteadores domésticos em downloads pesados
 - **Extensões incomuns (`.php`, `.aspx`, ...)**: quando o yt-dlp recusa a URL por segurança (CVE-2024-38519), o app **não** reativa `allow-unsafe-ext`; informa a recusa e mantém o fluxo seguro de raspagem/ffmpeg
 - Múltiplos downloads simultâneos, com **pausar a fila** (os downloads ativos continuam), **retomar** e **cancelar** (individual ou tudo)
@@ -52,6 +53,7 @@ Downloader de vídeos (HLS / m3u8) com interface **Qt Quick (QML) + Material Des
 - yt-dlp
 - ffmpeg (fallback + miniaturas)
 - requests + beautifulsoup4 (opcionais em runtime; incluídas nas dependências pip e no build empacotado para habilitar o fallback de raspagem)
+- Motores opcionais: `aria2c`, `wget`, `gallery-dl`, `you-get`, `get-sauce` e `svtplay-dl` (detectados/instalados em Configurações → Dependências)
 
 Todas podem ser instaladas pelo próprio app (Configurações → Dependências).
 
@@ -165,7 +167,7 @@ Se a janela der problema no Wayland: `QT_QPA_PLATFORM=xcb python3 main.py`.
 1. **Download Individual**: cole a URL, escolha o formato, a qualidade (144p–4K) e o arquivo, e clique em **Baixar agora**. O progresso aparece na mesma aba.
 2. **Downloads**: cole vários links (um por linha) – ou importe/arraste um `.txt` –, ajuste formato/qualidade/arquivo e clique em **Adicionar à Fila**. Use **Carregar playlist** para importar uma playlist no mesmo fluxo; os itens entram selecionados por padrão e podem ser filtrados, ordenados por cabeçalho, desmarcados ou limpos antes de enviar à fila. Use o campo **Filtrar** para achar itens por título/URL.
 3. **Compressão**: adicione arquivos/pastas (ou arraste vídeos), escolha um **preset** ou ajuste as seções **Geral**, **Vídeo**, **Áudio e legendas** e **Avançado**; clique em **Iniciar**. O botão **Sugestões** compara economia × compatibilidade. **Mídias similares** procura duplicados/reencodes na fila ou em uma pasta. **Biblioteca de backups** lista e restaura os originais. Desmarcado, o original é movido para `HLS-Backups` na pasta de saída; marcado, é apagado sem backup após validação.
-4. Em **Configurações → Downloads** você escolhe o **nome do arquivo** (ID estável ou título da página).
+4. Em **Configurações → Downloads** você escolhe o **nome do arquivo** (ID estável ou título da página) e o **motor de download**; com o motor `custom`, informe o comando personalizado.
 5. Em **Configurações → Sobre** você vê a versão e pode **Verificar atualizações**.
 6. Clique em **Iniciar Fila** e acompanhe status, percentual, velocidade e tamanho.
 7. Ao concluir, o botão **Abrir** mostra a pasta do arquivo; botões laterais permitem editar, copiar, tentar novamente e cancelar.
@@ -190,6 +192,13 @@ versão e botões **Instalar/Atualizar** — sem exigir conhecimento de Python:
   baixa um build estático e extrai `ffmpeg`/`ffprobe` na mesma pasta.
 - **PySide6 / requests / beautifulsoup4**: já vêm embutidos no binário; em
   ambiente de desenvolvimento podem ser atualizados via pip.
+- **gallery-dl / you-get / svtplay-dl**: instaláveis via pip em ambiente de
+  desenvolvimento; em build empacotado são detectados se o binário já existir.
+- **get-sauce**: baixa o binário da release oficial do GitHub e verifica o
+  SHA-256 contra o `checksums.txt` publicado.
+- **aria2c / wget**: instalados pelo gerenciador de pacotes disponível
+  (`winget`/`choco`/`scoop`, `brew`, `apt`/`dnf`/`pacman`), tentando em
+  sequência.
 
 Na primeira execução, se faltar algo obrigatório, o app **pergunta** se deseja
 instalar agora (e não volta a perguntar depois que você escolhe "continuar").
@@ -396,7 +405,8 @@ python scripts/dev/layout_debug.py       # dump da geometria do layout
 | `hlsdl/config.py` | Caminhos (inclui build congelado), constantes, preferências |
 | `hlsdl/model.py` | `DownloadModel` — **dono único** da lista de itens |
 | `hlsdl/queue.py` | `QueueManager` — escalonador de threads/concorrência |
-| `hlsdl/downloader.py` | `DownloadWorker` — yt-dlp, ffmpeg e progresso |
+| `hlsdl/downloader.py` | `DownloadWorker` — despacho por motor, yt-dlp, scraper, ffmpeg e progresso |
+| `hlsdl/engines.py` | Catálogo dos motores de download (yt-dlp e variantes, CLI, diretos e custom) |
 | `hlsdl/compress.py` | Fila/worker de compressão local (QSV/NVENC/AMF/Kvazaar/x265) |
 | `hlsdl/updater.py` | Verificação/download de atualizações com SHA-256 e assinatura Ed25519 |
 | `hlsdl/update_trust.py` | Chave pública e verificação do manifesto de atualizações |

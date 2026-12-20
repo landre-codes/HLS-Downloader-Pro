@@ -6,6 +6,41 @@ e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Motores de download e reconhecimento de mídia
+
+- **Motores selecionáveis** (Configurações → Downloads): `yt-dlp` (padrão),
+  `yt-dlp-nightly`, `yt-dlp-aria2c`, `yt-dlp-ffmpeg`, `gallery-dl`, `you-get`,
+  `get-sauce`, `svtplay-dl`, `aria2c`, `wget` e `custom` (comando próprio com
+  os marcadores `{url}`, `{outdir}`, `{cookies}` e `{referer}`). A escolha é
+  persistida em `settings.ini` e repassada às filas de download.
+- **Fallback em cascata**: se o motor escolhido falhar, o app tenta o yt-dlp
+  padrão, depois a raspagem do HTML e os candidatos encontrados (até 4), com
+  `ffmpeg` para manifestos HLS/DASH e download HTTP direto para mídia direta.
+- **Scraper mais completo** (`requests` + `BeautifulSoup`): Open Graph/Twitter,
+  JSON-LD, JSON de players com escapes, atributos `data-*`,
+  `<video>/<source>/<audio>`, `<a>/<link>`, base64, URLs percent-encoded,
+  caminhos relativos e `<base href>`, iframes/embeds com recursão limitada
+  (`max_pages=4`, `max_depth=2`), ranking de candidatos, título e miniatura.
+- **Motores CLI e diretos**: `gallery-dl`, `you-get`, `get-sauce` e
+  `svtplay-dl` baixam para uma pasta temporária e o maior arquivo de mídia é
+  validado e publicado com o nome final; `aria2c`/`wget` resolvem a página
+  antes de baixar e roteiam manifestos HLS/DASH para o `ffmpeg`.
+- **Dependências**: detecta/instala as novas ferramentas — `gallery-dl`,
+  `you-get` e `svtplay-dl` via pip (em desenvolvimento), `get-sauce` pela
+  release oficial com verificação SHA-256, e `aria2c`/`wget` via gerenciador
+  de pacotes (`winget`/`choco`/`scoop`, `brew`, `apt`/`dnf`/`pacman`).
+- **Interface**: seletor de motor com descrição e campo de comando
+  personalizado na aba Configurações; textos nos 13 idiomas.
+
+### Diálogos padronizados
+
+- **Erro**, **Recuperação** e **Sugestões de compressão** passaram a usar a
+  superfície padrão (`AppDialogSurface`) com cabeçalho, ícone, botão de fechar
+  e ações no corpo, no mesmo visual de "Mídias similares" e "Carregar
+  playlists".
+- **Correção**: mensagens de restauração da biblioteca de backups agora têm
+  tradução nos 13 idiomas.
+
 ## [1.5.5] - 2026-12-10 — biblioteca de backups
 
 ### Biblioteca de backups (R12ab)

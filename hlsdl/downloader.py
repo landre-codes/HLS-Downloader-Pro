@@ -17,6 +17,8 @@ import logging
 import os
 import queue
 import re
+import shlex
+import shutil
 import subprocess
 import sys
 import threading
@@ -24,7 +26,7 @@ import time
 import uuid
 from collections import deque
 from collections.abc import Callable
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 
 from PySide6.QtCore import QObject, Signal
 
@@ -40,6 +42,13 @@ from .compress import (
     validate_visual_quality,
 )
 from .config import USER_AGENT
+from .engines import (
+    DEFAULT_ENGINE,
+    EngineSpec,
+    find_tool_binary,
+    get_engine,
+    tool_argv,
+)
 from .formats import (
     AUDIO_CONTAINERS,
     CODECS,
@@ -66,6 +75,7 @@ from .media import fetch_manifest_text, identity_with_manifest
 from .naming import resolve_existing_file, shorten_name, url_digest
 from .netpolicy import (
     UrlPolicyError,
+    redirect_allowed,
     referer_for,
     sanitize_referer,
     validate_http_url,
@@ -77,7 +87,13 @@ from .services.procutils import (
     terminate_tree,
     which,
 )
-from .services.scraper import HtmlMediaScraper
+from .services.scraper import (
+    AUDIO_EXT,
+    VIDEO_EXT,
+    HtmlMediaScraper,
+    ScrapedMedia,
+    classify_media_url,
+)
 from .status import Status
 
 log = logging.getLogger("hlsdl")
@@ -87,12 +103,46 @@ PROGRESS_RE = re.compile(
     r"(?:.*?at\s+([\d.]+\s*\w+/s))?(?:\s+ETA\s+(\S+))?.*"
 )
 FFMPEG_TIME_RE = re.compile(r"time=(\d+):(\d+):([\d.]+)")
-FFMPEG_SIZE_RE = re.compile(r"size=\s*([\d.]+\w+)")
+FFMPEG_SIZE_RE = re.compile(r"size=\s*([\d.]\w+)")
 FFMPEG_SPEED_RE = re.compile(r"speed=\s*([\d.]+x)")
+GENERIC_PROGRESS_RE = re.compile(r"(\d{1,3}(?:[.,]\d+)?)\s*%")
 TITLE_PREFIX = "__HSLDL_TITLE__"
 
 # Tempo (s) sem nenhuma linha nova do ffmpeg antes de considerá-lo travado.
 FFMPEG_STALL_TIMEOUT = 180.0
+
+# Limite da miniatura baixada da página (bytes).
+MAX_THUMB_BYTES = 4 * 1024 * 1024
+
+_KNOWN_MEDIA_EXTS = frozenset(
+    ext.lstrip(".") for ext in (VIDEO_EXT + AUDIO_EXT)
+) | frozenset({"m3u8", "mpd"})
+_CTYPE_EXT = {
+    "video/mp4": "mp4",
+    "video/webm": "webm",
+    "video/x-matroska": "mkv",
+    "video/quicktime": "mov",
+    "video/x-flv": "flv",
+    "video/mp2t": "ts",
+    "video/x-msvideo": "avi",
+    "video/3gpp": "3gp",
+    "video/ogg": "ogv",
+    "audio/mpeg": "mp3",
+    "audio/mp4": "m4a",
+    "audio/x-m4a": "m4a",
+    "audio/aac": "aac",
+    "audio/ogg": "ogg",
+    "audio/opus": "opus",
+    "audio/flac": "flac",
+    "audio/wav": "wav",
+    "audio/x-wav": "wav",
+}
+# Extensões que nunca são o vídeo/áudio final de um motor CLI.
+_NON_MEDIA_SUFFIXES = (
+    ".part", ".ytdl", ".tmp", ".temp", ".aria2", ".json", ".txt", ".nfo",
+    ".description", ".vtt", ".srt", ".ass", ".ssa", ".jpg", ".jpeg", ".png",
+    ".webp", ".gif", ".bmp", ".svg", ".mhtml", ".sqlite", ".db", ".log",
+)
 
 
 class DownloadWorker(QObject):
@@ -121,6 +171,8 @@ class DownloadWorker(QObject):
         codec: str = "copy",
         compress_level: str = "medium",
         naming_mode: str = "id",
+        engine: str = DEFAULT_ENGINE,
+        custom_command: str = "",
         translate: Callable[..., str] | None = None,
         catalog_path: str | None = None,
         parent: QObject | None = None,
@@ -140,6 +192,8 @@ class DownloadWorker(QObject):
         self.codec = codec if codec in CODECS else "copy"
         self.compress_level = compress_level if compress_level in COMPRESS_LEVELS else "medium"
         self.naming_mode = naming_mode if naming_mode in NAMING_MODES else "id"
+        self.engine = get_engine(engine).key
+        self.custom_command = (custom_command or "").strip()
         self.catalog_path = catalog_path
         self._t = translate or translator("pt")
         self._cancel = False
@@ -147,6 +201,9 @@ class DownloadWorker(QObject):
         self._stdout_tail: list[str] = []
         self._metadata_title = False
         self._identity: dict | None = None
+        self._discovered: ScrapedMedia | None = None
+        self._discover_done = False
+        self._thumb_emitted = False
 
     # ------------------------------------------------------------------ API
     def cancel(self) -> None:
@@ -162,7 +219,10 @@ class DownloadWorker(QObject):
         try:
             self.statusChanged.emit(Status.ANALYZING.value)
             self.progressChanged.emit(0.0, "—", "—")
-            log.info("INICIO url=%s outdir=%s", self.url, self.outdir)
+            log.info(
+                "INICIO url=%s outdir=%s engine=%s",
+                self.url, self.outdir, self.engine,
+            )
             try:
                 validate_http_url(self.url)
             except UrlPolicyError as exc:
@@ -193,8 +253,8 @@ class DownloadWorker(QObject):
                         log.info("identidade já baixada; reutilizando %s", existing)
                         self._succeed(existing)
                         return
-                ok, result = self._run_ytdlp(self.url)
-                log.info("yt-dlp direto: ok=%s result=%r", ok, result)
+                ok, result = self._run_primary_engine(self.url)
+                log.info("motor %s direto: ok=%s result=%r", self.engine, ok, result)
                 if ok:
                     self._succeed(result)
                     return
@@ -204,11 +264,35 @@ class DownloadWorker(QObject):
                 self.finished.emit()
                 return
 
+            primary_error = result if isinstance(result, str) else ""
+
+            # ---- Motor escolhido falhou: tenta o yt-dlp padrão ----
+            if self.engine != DEFAULT_ENGINE and not self._cancel:
+                ok_alt, result_alt = self._run_ytdlp(
+                    self.url, engine_key=DEFAULT_ENGINE
+                )
+                log.info(
+                    "yt-dlp padrão (fallback de %s): ok=%s result=%r",
+                    self.engine, ok_alt, result_alt,
+                )
+                if ok_alt:
+                    self._succeed(result_alt)
+                    return
+                if self._cancel:
+                    self.cancelled.emit(self.url)
+                    self.finished.emit()
+                    return
+                if not primary_error and isinstance(result_alt, str):
+                    primary_error = result_alt
+
             # ---- Fallback: raspar o HTML da página ----
             self.statusChanged.emit(Status.ANALYZING.value)
             self.progressChanged.emit(0.0, "—", "—")
-            candidate = HtmlMediaScraper(USER_AGENT).find(self.url)
+            media = self._discover(self.url)
+            candidate = media.url if media else None
             log.info("scraper: candidate=%r", candidate)
+            if media:
+                self._apply_scraped_metadata(media)
             if candidate:
                 try:
                     validate_http_url(candidate)
@@ -220,43 +304,721 @@ class DownloadWorker(QObject):
                 self.finished.emit()
                 return
             if not candidate:
-                msg = result if isinstance(result, str) else self._t("err_download")
+                msg = primary_error or self._t("err_download")
                 self.failed.emit(self.url, self._t("err_no_stream", msg=msg))
                 self.finished.emit()
                 return
 
-            # ---- Tentativa secundária: yt-dlp no link bruto ----
-            referer = referer_for(candidate, self.url)
-            ok2, result2 = self._run_ytdlp(candidate, referer=referer)
-            log.info("yt-dlp no link raspado: ok=%s result=%r", ok2, result2)
-            if ok2:
-                self._succeed(result2)
-                return
+            # ---- Tenta o candidato principal e alternativas raspadas ----
+            candidates = [candidate]
+            for extra in (media.candidates if media else []) or []:
+                if extra and extra not in candidates:
+                    candidates.append(extra)
+            last_error = primary_error
+            for index, cand in enumerate(candidates[:4]):
+                if self._cancel:
+                    break
+                try:
+                    validate_http_url(cand)
+                except UrlPolicyError as exc:
+                    log.warning(
+                        "scraper: candidato %d rejeitado (%s)", index, exc.reason
+                    )
+                    continue
+                referer = referer_for(cand, self.url)
+                ok2, result2 = self._run_ytdlp(
+                    cand, referer=referer, engine_key=DEFAULT_ENGINE
+                )
+                log.info(
+                    "yt-dlp no candidato %d: ok=%s result=%r", index, ok2, result2
+                )
+                if ok2:
+                    self._succeed(result2)
+                    return
+                if self._cancel:
+                    break
+                if isinstance(result2, str) and result2:
+                    last_error = result2
+                kind_info = classify_media_url(cand)
+                kind = (
+                    kind_info[0] if kind_info
+                    else (media.kind if media and cand == media.url else "")
+                )
+                is_manifest = (
+                    kind in ("hls", "dash")
+                    or ".m3u8" in cand.lower()
+                    or ".mpd" in cand.lower()
+                )
+                if is_manifest and self.use_ffmpeg_hls:
+                    ok3, result3 = self._run_ffmpeg(cand)
+                    log.info(
+                        "ffmpeg fallback (%d): ok=%s result=%r", index, ok3, result3
+                    )
+                    if ok3:
+                        self._succeed(result3)
+                        return
+                    if self._cancel:
+                        break
+                    if isinstance(result3, str) and result3:
+                        last_error = (
+                            f"{last_error} | ffmpeg: {result3}"
+                            if last_error else result3
+                        )
+                elif kind in ("video", "audio"):
+                    ok4, result4 = self._run_http_download(cand, referer=referer)
+                    log.info(
+                        "download direto (%d): ok=%s result=%r", index, ok4, result4
+                    )
+                    if ok4:
+                        self._succeed(result4)
+                        return
+                    if self._cancel:
+                        break
+                    if isinstance(result4, str) and result4:
+                        last_error = result4
+
             if self._cancel:
                 self.cancelled.emit(self.url)
                 self.finished.emit()
                 return
-
-            # ---- Tentativa final: ffmpeg direto no m3u8 ----
-            if ".m3u8" in candidate.lower() and self.use_ffmpeg_hls and not self._cancel:
-                ok3, result3 = self._run_ffmpeg(candidate)
-                log.info("ffmpeg fallback: ok=%s result=%r", ok3, result3)
-                if ok3:
-                    self._succeed(result3)
-                    return
-                base = result2 if isinstance(result2, str) else self._t("err_download")
-                self.failed.emit(self.url, f"{base} | ffmpeg: {result3}")
-                self.finished.emit()
-                return
-
-            self.failed.emit(
-                self.url, result2 if isinstance(result2, str) else self._t("err_download")
-            )
+            self.failed.emit(self.url, last_error or self._t("err_download"))
             self.finished.emit()
         except Exception as exc:  # erro inesperado não pode matar a thread
             log.exception("erro inesperado no worker")
             self.failed.emit(self.url, self._t("err_unexpected", err=exc))
             self.finished.emit()
+
+    # --------------------------------------------------- motores de download
+    def _run_primary_engine(self, target: str) -> tuple[bool, str]:
+        """Executa o motor escolhido nas configurações."""
+        spec = get_engine(self.engine)
+        if spec.kind == "ytdlp":
+            return self._run_ytdlp(target)
+        if spec.kind == "cli":
+            return self._run_cli_engine(spec, target)
+        if spec.kind == "direct":
+            media_target = target
+            referer = ""
+            if classify_media_url(target) is None:
+                # aria2c/wget só baixam mídia direta; para páginas, resolve
+                # primeiro o stream embutido (o mesmo scraper do fallback).
+                media = self._discover(target)
+                if media and media.url:
+                    media_target = media.url
+                    referer = referer_for(media_target, target)
+                    self._apply_scraped_metadata(media)
+                else:
+                    return False, self._t("err_download")
+            info = classify_media_url(media_target)
+            kind = info[0] if info else ""
+            if kind in ("hls", "dash") and self.use_ffmpeg_hls:
+                # aria2c/wget baixariam apenas o texto da playlist.
+                return self._run_ffmpeg(media_target)
+            return self._run_direct_engine(spec, media_target, referer=referer)
+        if spec.kind == "custom":
+            return self._run_custom(target)
+        return self._run_ytdlp(target)
+
+    def _discover(self, url: str) -> ScrapedMedia | None:
+        """Raspa a página uma única vez e reaproveita o resultado."""
+        if self._discover_done:
+            return self._discovered
+        self._discover_done = True
+        try:
+            self._discovered = HtmlMediaScraper(USER_AGENT).discover(url)
+        except Exception:
+            log.exception("scraper falhou")
+            self._discovered = None
+        return self._discovered
+
+    def _apply_scraped_metadata(self, media: ScrapedMedia) -> None:
+        """Exibe título/miniatura da página antes do arquivo existir."""
+        if media.title and not self._metadata_title:
+            self._metadata_title = True
+            self.titleChanged.emit(media.title)
+        if media.thumbnail and not self._thumb_emitted:
+            thumb = self._cache_thumbnail(
+                media.thumbnail, media.page_url or self.url
+            )
+            if thumb:
+                self._thumb_emitted = True
+                self.thumbnailReady.emit(thumb)
+
+    def _cache_thumbnail(self, thumb_url: str, page_url: str = "") -> str:
+        """Baixa a miniatura da página para a pasta temporária de thumbs."""
+        try:
+            validate_http_url(thumb_url)
+        except UrlPolicyError:
+            return ""
+        try:
+            import requests
+        except ImportError:
+            return ""
+        referer = referer_for(thumb_url, page_url) if page_url else ""
+        headers = {"User-Agent": USER_AGENT}
+        if referer:
+            headers["Referer"] = referer
+        current = thumb_url
+        try:
+            with requests.Session() as session:
+                for _hop in range(4):
+                    validate_http_url(current)
+                    with session.get(
+                        current,
+                        headers=headers,
+                        timeout=(5, 15),
+                        allow_redirects=False,
+                        stream=True,
+                    ) as response:
+                        status = response.status_code
+                        if status in (301, 302, 303, 307, 308):
+                            location = response.headers.get("Location") or ""
+                            if not location:
+                                return ""
+                            nxt = urljoin(current, location)
+                            allowed, _reason = redirect_allowed(current, nxt)
+                            if not allowed:
+                                return ""
+                            current = nxt
+                            continue
+                        if status != 200:
+                            return ""
+                        ctype = (
+                            (response.headers.get("Content-Type") or "")
+                            .split(";", 1)[0].strip().lower()
+                        )
+                        if ctype and not ctype.startswith("image/"):
+                            return ""
+                        data = bytearray()
+                        for chunk in response.iter_content(65536):
+                            if not chunk:
+                                continue
+                            data.extend(chunk)
+                            if len(data) > MAX_THUMB_BYTES:
+                                return ""
+                        if not data:
+                            return ""
+                        head = bytes(data[:16])
+                        ext = ".jpg"
+                        if ctype == "image/png" or head.startswith(b"\x89PNG\r\n\x1a\n"):
+                            ext = ".png"
+                        elif ctype == "image/webp" or (
+                            head[:4] == b"RIFF" and head[8:12] == b"WEBP"
+                        ):
+                            ext = ".webp"
+                        elif ctype == "image/gif" or head[:6] in (b"GIF87a", b"GIF89a"):
+                            ext = ".gif"
+                        folder = config.thumbs_dir()
+                        os.makedirs(folder, exist_ok=True)
+                        target = os.path.join(
+                            folder, f"thumb_{url_digest(thumb_url)}{ext}"
+                        )
+                        tmp = target + f".part.{uuid.uuid4().hex[:8]}"
+                        with open(tmp, "wb") as handle:
+                            handle.write(bytes(data))
+                        os.replace(tmp, target)
+                        return target
+        except Exception as exc:
+            log.info("miniatura da página ignorada (%s)", type(exc).__name__)
+        return ""
+
+    def _run_cli_engine(
+        self, spec: EngineSpec, target: str, referer: str | None = None
+    ) -> tuple[bool, str]:
+        """Motores CLI (gallery-dl, you-get, get-sauce, svtplay-dl).
+
+        Baixam para uma pasta temporária dentro de ``outdir`` e o maior
+        arquivo de mídia produzido é publicado com o nome final escolhido.
+        """
+        try:
+            validate_http_url(target)
+        except UrlPolicyError as exc:
+            return False, self._t("err_invalid_url", reason=exc.reason)
+        argv = tool_argv(spec)
+        if not argv:
+            tool = spec.bins[0] if spec.bins else spec.key
+            return False, self._t("err_engine_tool_missing", tool=tool)
+        os.makedirs(self.outdir, exist_ok=True)
+        staging = self._make_staging(spec.key)
+        try:
+            cmd = list(argv) + self._cli_engine_args(
+                spec.key, target, referer or "", staging
+            )
+            log.info("motor %s: %d argumentos", spec.key, len(cmd))
+            ok, err = self._run_process(cmd, generic=True)
+            if not ok:
+                return False, err
+            produced = self._find_output_file(staging)
+            if not produced:
+                return False, self._t("err_engine_no_output", engine=spec.key)
+            return self._publish_engine_output(produced, target)
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
+
+    def _cli_engine_args(
+        self, key: str, target: str, referer: str, staging: str
+    ) -> list[str]:
+        cookie_file = ""
+        if self.cookies.startswith("file:"):
+            path = self.cookies[len("file:"):].strip()
+            if path and os.path.isfile(path):
+                cookie_file = path
+        browser = ""
+        if self.cookies.startswith("browser:"):
+            browser = self.cookies[len("browser:"):].strip().lower()
+        safe_ref = sanitize_referer(referer) if referer else ""
+        if key == "gallery-dl":
+            args = ["--no-mtime", "--no-part", "--retries", "3", "-d", staging]
+            if cookie_file:
+                args += ["-C", cookie_file]
+            elif browser:
+                args += ["--cookies-from-browser", browser]
+            if self.limit_rate:
+                args += ["--limit-rate", self.limit_rate]
+            args.append(target)
+            return args
+        if key == "you-get":
+            args = ["-o", staging, "--no-caption", "-t", "60"]
+            if cookie_file:
+                args += ["-c", cookie_file]
+            args.append(target)
+            return args
+        if key == "getsauce":
+            args = ["-O", staging, "-q", "-T", "15"]
+            args.append(target)
+            return args
+        if key == "svtplay-dl":
+            args = ["-o", staging, "--force"]
+            if safe_ref:
+                args += ["--http-header", f"Referer={safe_ref}"]
+            if cookie_file:
+                header = self._ffmpeg_cookie_header(target)
+                if header:
+                    args += ["--cookies", header.replace("; ", ";")]
+            args.append(target)
+            return args
+        return [target]
+
+    def _run_direct_engine(
+        self, spec: EngineSpec, target: str, referer: str = ""
+    ) -> tuple[bool, str]:
+        """Baixadores HTTP diretos (aria2c/wget)."""
+        try:
+            validate_http_url(target)
+        except UrlPolicyError as exc:
+            return False, self._t("err_invalid_url", reason=exc.reason)
+        argv = tool_argv(spec)
+        if not argv:
+            tool = spec.bins[0] if spec.bins else spec.key
+            return False, self._t("err_engine_tool_missing", tool=tool)
+        os.makedirs(self.outdir, exist_ok=True)
+        staging = self._make_staging(spec.key)
+        try:
+            out_name = "download"
+            out_file = os.path.join(staging, out_name)
+            cmd = list(argv)
+            cookie_header = self._ffmpeg_cookie_header(target)
+            if spec.key == "aria2c":
+                cmd += [
+                    "--dir", staging,
+                    "--out", out_name,
+                    "--allow-overwrite=true",
+                    "--auto-file-renaming=false",
+                    "--max-tries=3",
+                    "--retry-wait=2",
+                    "--summary-interval=1",
+                    "--console-log-level=notice",
+                    "--download-result=hide",
+                    "--user-agent", USER_AGENT,
+                ]
+                if referer:
+                    safe_ref = sanitize_referer(referer)
+                    if safe_ref:
+                        cmd += ["--referer", safe_ref]
+                if cookie_header:
+                    cmd += ["--header", f"Cookie: {cookie_header}"]
+                if self.limit_rate:
+                    cmd += [f"--max-download-limit={self.limit_rate}"]
+            else:  # wget
+                cmd += [
+                    "--output-document=" + out_file,
+                    "--tries=3",
+                    "--timeout=20",
+                    "--progress=dot:mega",
+                    "--user-agent=" + USER_AGENT,
+                ]
+                if referer:
+                    safe_ref = sanitize_referer(referer)
+                    if safe_ref:
+                        cmd += ["--referer=" + safe_ref]
+                if cookie_header:
+                    cmd += ["--header=Cookie: " + cookie_header]
+                if self.limit_rate:
+                    cmd += ["--limit-rate=" + self.limit_rate]
+            cmd.append(target)
+            log.info("motor %s: %d argumentos", spec.key, len(cmd))
+            ok, err = self._run_process(cmd, generic=True)
+            if not ok:
+                return False, err
+            produced = self._find_output_file(staging)
+            if not produced:
+                return False, self._t("err_engine_no_output", engine=spec.key)
+            return self._publish_engine_output(produced, target)
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
+
+    def _run_custom(self, target: str) -> tuple[bool, str]:
+        """Comando definido pelo usuário com placeholders seguros."""
+        try:
+            validate_http_url(target)
+        except UrlPolicyError as exc:
+            return False, self._t("err_invalid_url", reason=exc.reason)
+        command = (self.custom_command or "").strip()
+        if not command:
+            return False, self._t("err_custom_empty")
+        tokens = self._split_command(command)
+        if not tokens:
+            return False, self._t("err_custom_empty")
+        os.makedirs(self.outdir, exist_ok=True)
+        staging = self._make_staging("custom")
+        try:
+            referer = sanitize_referer(self.url) if self.url else ""
+            cookie_file = ""
+            if self.cookies.startswith("file:"):
+                path = self.cookies[len("file:"):].strip()
+                if path and os.path.isfile(path):
+                    cookie_file = path
+            placeholders = {
+                "{url}": target,
+                "{outdir}": staging,
+                "{cookies}": cookie_file,
+                "{referer}": referer or "",
+            }
+            cmd: list[str] = []
+            for token in tokens:
+                value = token
+                for marker, replacement in placeholders.items():
+                    value = value.replace(marker, replacement)
+                cmd.append(value)
+            log.info("motor custom: %d argumentos", len(cmd))
+            ok, err = self._run_process(cmd, generic=True)
+            if not ok:
+                return False, err
+            produced = self._find_output_file(staging)
+            if not produced:
+                return False, self._t("err_engine_no_output", engine="custom")
+            return self._publish_engine_output(produced, target)
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
+
+    @staticmethod
+    def _split_command(command: str) -> list[str]:
+        if os.name == "nt":
+            tokens = shlex.split(command, posix=False)
+            cleaned: list[str] = []
+            for token in tokens:
+                if (
+                    len(token) >= 2
+                    and token[0] == token[-1]
+                    and token[0] in ("'", '"')
+                ):
+                    token = token[1:-1]
+                cleaned.append(token)
+            return cleaned
+        return shlex.split(command, posix=True)
+
+    def _make_staging(self, key: str) -> str:
+        safe_key = re.sub(r"[^a-z0-9_-]", "_", key.lower())
+        staging = os.path.join(
+            self.outdir, f".hlsdl_{safe_key}_{uuid.uuid4().hex[:8]}"
+        )
+        os.makedirs(staging, exist_ok=True)
+        return staging
+
+    def _find_output_file(self, folder: str) -> str:
+        """Maior arquivo de mídia produzido na pasta temporária do motor."""
+        best = ""
+        best_size = 0
+        fallback = ""
+        fallback_size = 0
+        for root, _dirs, files in os.walk(folder):
+            for name in files:
+                path = os.path.join(root, name)
+                lower = name.lower()
+                if lower.endswith(_NON_MEDIA_SUFFIXES):
+                    continue
+                try:
+                    size = os.path.getsize(path)
+                except OSError:
+                    continue
+                if size <= 0:
+                    continue
+                ext = os.path.splitext(lower)[1].lstrip(".")
+                if ext in _KNOWN_MEDIA_EXTS:
+                    if size > best_size:
+                        best, best_size = path, size
+                elif size > fallback_size:
+                    fallback, fallback_size = path, size
+        return best or fallback
+
+    def _publish_engine_output(
+        self, produced: str, target: str
+    ) -> tuple[bool, str]:
+        """Move a saída validada do motor para o nome final em ``outdir``."""
+        if not produced or not os.path.isfile(produced) or os.path.getsize(produced) <= 0:
+            return False, self._t("err_download")
+        if self._looks_like_non_video(produced):
+            return False, self._t(
+                "err_invalid_download", path=os.path.basename(produced)
+            )
+        ext = self._media_extension(produced)
+        out_path = self._output_path_for(target, ext)
+        try:
+            os.makedirs(self.outdir, exist_ok=True)
+            os.replace(produced, out_path)
+        except OSError as exc:
+            log.warning("não foi possível mover a saída do motor: %s", exc)
+            return False, self._t("err_download")
+        return True, out_path
+
+    def _output_path_for(self, target: str, ext: str, title: str = "") -> str:
+        ext = (ext or "mp4").lstrip(".").lower()
+        digest = url_digest(target)
+        if self.naming_mode == "title":
+            title = title or (
+                self._discovered.title if self._discovered else ""
+            ) or ""
+            stem = self._safe_title(title)
+            if stem:
+                return os.path.join(self.outdir, f"{stem} [{digest}].{ext}")
+        return os.path.join(self.outdir, f"vid_{digest}.{ext}")
+
+    @staticmethod
+    def _safe_title(title: str) -> str:
+        text = re.sub(
+            r'[?*<>|":/\\\x00-\x1f\uFF1F\uFF0A\uFF1C\uFF1E\uFF5C\uFF02\uFF1A\uFF0F]+',
+            " ",
+            title or "",
+        )
+        text = re.sub(r"\s+", " ", text).strip(" .")
+        return text[:80].rstrip(" .")
+
+    def _media_extension(self, path: str) -> str:
+        base_ext = os.path.splitext(path)[1].lower().lstrip(".")
+        if base_ext in _KNOWN_MEDIA_EXTS:
+            return base_ext
+        try:
+            with open(path, "rb") as handle:
+                head = handle.read(64)
+        except OSError:
+            head = b""
+        if len(head) >= 12 and head[4:8] == b"ftyp":
+            return "m4a" if head[8:12] in (b"M4A ", b"M4B ") else "mp4"
+        if head[:4] == b"\x1aE\xdf\xa3":
+            return "webm" if b"webm" in head.lower() else "mkv"
+        if head[:4] == b"RIFF" and head[8:12] == b"AVI ":
+            return "avi"
+        if head[:4] == b"RIFF" and head[8:12] == b"WAVE":
+            return "wav"
+        if head[:4] == b"OggS":
+            return "ogg"
+        if head[:4] == b"fLaC":
+            return "flac"
+        if head[:3] == b"FLV":
+            return "flv"
+        if head[:1] == b"\x47":
+            return "ts"
+        if head.startswith(b"ID3") or (
+            len(head) >= 2 and head[0] == 0xFF and head[1] & 0xE0 == 0xE0
+        ):
+            return "mp3"
+        return "mp4"
+
+    @staticmethod
+    def _extension_from_media(url: str, ctype: str) -> str:
+        if ctype in _CTYPE_EXT:
+            return _CTYPE_EXT[ctype]
+        try:
+            path = unquote(urlsplit(url).path or "").lower()
+        except ValueError:
+            path = ""
+        ext = os.path.splitext(path)[1].lstrip(".")
+        if ext in _KNOWN_MEDIA_EXTS:
+            return ext
+        return "mp4"
+
+    @staticmethod
+    def _parse_rate(rate: str) -> float:
+        if not rate:
+            return 0.0
+        match = re.match(
+            r"^\s*(\d+(?:\.\d+)?)\s*([kmgt]?)i?b?\s*$",
+            str(rate).strip().lower(),
+        )
+        if not match:
+            return 0.0
+        value = float(match.group(1))
+        mult = {
+            "": 1.0,
+            "k": 1024.0,
+            "m": 1024.0 ** 2,
+            "g": 1024.0 ** 3,
+            "t": 1024.0 ** 4,
+        }[match.group(2)]
+        return value * mult
+
+    @staticmethod
+    def _format_bytes(value: float) -> str:
+        n = float(max(0.0, value))
+        for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
+            if n < 1024 or unit == "TiB":
+                return f"{n:.1f} {unit}" if unit != "B" else f"{int(n)} B"
+            n /= 1024
+        return f"{n:.1f} TiB"
+
+    def _run_http_download(
+        self, media_url: str, referer: str = ""
+    ) -> tuple[bool, str]:
+        """Fallback final para mídia direta (mp4/webm/mp3...) via requests."""
+        try:
+            validate_http_url(media_url)
+        except UrlPolicyError as exc:
+            return False, self._t("err_invalid_url", reason=exc.reason)
+        try:
+            import requests
+        except ImportError:
+            return False, self._t("err_download")
+        os.makedirs(self.outdir, exist_ok=True)
+        headers = {"User-Agent": USER_AGENT, "Accept": "*/*"}
+        safe_ref = sanitize_referer(referer) if referer else ""
+        if safe_ref:
+            headers["Referer"] = safe_ref
+        cookie_header = self._ffmpeg_cookie_header(media_url)
+        if cookie_header:
+            headers["Cookie"] = cookie_header
+        session = requests.Session()
+        response = None
+        temp = ""
+        try:
+            current = media_url
+            for _hop in range(6):
+                validate_http_url(current)
+                response = session.get(
+                    current,
+                    headers=headers,
+                    timeout=(10, 30),
+                    allow_redirects=False,
+                    stream=True,
+                )
+                if response.status_code in (301, 302, 303, 307, 308):
+                    location = response.headers.get("Location") or ""
+                    response.close()
+                    response = None
+                    if not location:
+                        return False, self._t("err_download")
+                    nxt = urljoin(current, location)
+                    allowed, reason = redirect_allowed(current, nxt)
+                    if not allowed:
+                        log.warning("redirecionamento bloqueado (%s)", reason)
+                        return False, self._t("err_invalid_url", reason=reason)
+                    current = nxt
+                    continue
+                break
+            if response is None:
+                return False, self._t("err_download")
+            if response.status_code not in (200, 206):
+                return False, self._t(
+                    "err_process_code", code=response.status_code
+                )
+            ctype = (
+                (response.headers.get("Content-Type") or "")
+                .split(";", 1)[0].strip().lower()
+            )
+            if ctype in (
+                "text/html", "application/xhtml+xml", "application/json",
+                "application/xml", "text/xml", "text/plain",
+            ):
+                return False, self._t("err_download")
+            ext = self._extension_from_media(media_url, ctype)
+            out_path = self._output_path_for(media_url, ext)
+            if os.path.exists(out_path) and read_completion(out_path) is not None:
+                ok_existing, _reason = verify_completion(out_path, full_hash=True)
+                if ok_existing:
+                    return True, out_path
+            total = 0
+            try:
+                total = int(response.headers.get("Content-Length") or 0)
+            except (TypeError, ValueError):
+                total = 0
+            temp = out_path + f".part.{uuid.uuid4().hex[:10]}"
+            self.statusChanged.emit(Status.DOWNLOADING.value)
+            self.progressChanged.emit(0.0, "—", "—")
+            rate = self._parse_rate(self.limit_rate)
+            downloaded = 0
+            started = time.time()
+            last_emit = 0.0
+            with open(temp, "wb") as handle:
+                for chunk in response.iter_content(64 * 1024):
+                    if self._cancel:
+                        handle.close()
+                        self._safe_remove(temp)
+                        return False, self._t("err_cancelled")
+                    if not chunk:
+                        continue
+                    handle.write(chunk)
+                    downloaded += len(chunk)
+                    now = time.time()
+                    if now - last_emit >= 0.25 or (total and downloaded >= total):
+                        last_emit = now
+                        elapsed = max(0.001, now - started)
+                        speed = downloaded / elapsed
+                        pct = (
+                            min(99.0, downloaded / total * 100.0)
+                            if total else 0.0
+                        )
+                        self.progressChanged.emit(
+                            pct,
+                            f"{self._format_bytes(speed)}/s",
+                            self._format_bytes(total or downloaded),
+                        )
+                    if rate > 0:
+                        remaining = downloaded / rate - (now - started)
+                        while remaining > 0 and not self._cancel:
+                            time.sleep(min(0.2, remaining))
+                            remaining -= 0.2
+            if self._cancel:
+                self._safe_remove(temp)
+                return False, self._t("err_cancelled")
+            if os.path.getsize(temp) <= 0:
+                self._safe_remove(temp)
+                return False, self._t("err_download")
+            if self._looks_like_non_video(temp):
+                self._safe_remove(temp)
+                return False, self._t("err_download")
+            real_ext = self._media_extension(temp)
+            if real_ext and real_ext != ext:
+                out_path = self._output_path_for(media_url, real_ext)
+            try:
+                os.replace(temp, out_path)
+            except OSError:
+                self._safe_remove(temp)
+                return False, self._t("err_download")
+            return True, out_path
+        except Exception as exc:
+            log.info("download direto falhou (%s)", type(exc).__name__)
+            if temp:
+                self._safe_remove(temp)
+            return False, self._t("err_download")
+        finally:
+            if response is not None:
+                try:
+                    response.close()
+                except Exception:
+                    pass
+            try:
+                session.close()
+            except Exception:
+                pass
 
     # --------------------------------------------------- download via yt-dlp
     def _output_template(self, target: str) -> tuple[str, str]:
@@ -387,13 +1149,19 @@ class DownloadWorker(QObject):
             log.exception("não foi possível gravar o sidecar de %s", path)
         return path
 
-    def _ytdlp_argv(self) -> list[str] | None:
+    def _ytdlp_argv(self, engine_key: str | None = None) -> list[str] | None:
         """Escolhe como executar o yt-dlp.
 
         Em ambiente de desenvolvimento prefere o módulo ``yt_dlp`` (atualizável
         via pip). Em build empacotado, ``sys.executable`` é o próprio app (não é
         Python), então usamos sempre o binário autônomo baixado no PATH.
+        O motor ``yt-dlp-nightly`` tenta primeiro um binário com esse nome.
         """
+        key = get_engine(engine_key or self.engine).key
+        if key == "yt-dlp-nightly":
+            nightly = find_tool_binary(("yt-dlp-nightly",))
+            if nightly:
+                return [nightly]
         if not config.is_frozen():
             try:
                 import yt_dlp  # noqa: F401
@@ -404,15 +1172,36 @@ class DownloadWorker(QObject):
         binary = which("yt-dlp")
         return [binary] if binary else None
 
-    def _run_ytdlp(self, target: str, referer: str | None = None) -> tuple[bool, str]:
+    def _run_ytdlp(
+        self,
+        target: str,
+        referer: str | None = None,
+        engine_key: str | None = None,
+    ) -> tuple[bool, str]:
         """Executa yt-dlp em subprocesso e repassa o progresso pela GUI."""
         try:
             validate_http_url(target)
         except UrlPolicyError as exc:
             return False, self._t("err_invalid_url", reason=exc.reason)
-        base_argv = self._ytdlp_argv()
+        key = get_engine(engine_key or self.engine).key
+        if engine_key is None or key == get_engine(self.engine).key:
+            # Chamada sem argumento preserva monkeypatches de ``_ytdlp_argv``.
+            base_argv = self._ytdlp_argv()
+        else:
+            base_argv = self._ytdlp_argv(key)
         if not base_argv:
             return False, self._t("err_ytdlp_missing")
+
+        extra_downloader = ""
+        if key == "yt-dlp-aria2c":
+            extra_downloader = "aria2c"
+        elif key == "yt-dlp-ffmpeg":
+            extra_downloader = "ffmpeg"
+        if extra_downloader:
+            spec = get_engine(key)
+            if not find_tool_binary(spec.bins):
+                tool = spec.bins[0] if spec.bins else extra_downloader
+                return False, self._t("err_engine_tool_missing", tool=tool)
 
         os.makedirs(self.outdir, exist_ok=True)
         # Nome curto/estável (hash) ou título da própria página/metadados.
@@ -434,6 +1223,8 @@ class DownloadWorker(QObject):
             "--concurrent-fragments",
             str(self.fragments),
         ]
+        if extra_downloader:
+            cmd += ["--downloader", extra_downloader]
         cmd += self._format_args()
         cmd += [
             # Título real da página/metadados; usado só para exibição,
@@ -686,8 +1477,15 @@ class DownloadWorker(QObject):
         cmd: list[str],
         duration: float | None = None,
         is_ffmpeg: bool = False,
+        generic: bool = False,
     ) -> tuple[bool, str]:
-        """Roda um subprocesso, parseia o progresso e retorna (ok, mensagem)."""
+        """Roda um subprocesso, parseia o progresso e retorna (ok, mensagem).
+
+        ``generic=True`` é usado por motores externos (gallery-dl, you-get,
+        aria2c, wget, custom): drena stdout/stderr em paralelo, mostra
+        progresso quando houver percentual e considera sucesso apenas o
+        código de saída zero.
+        """
         self._proc = subprocess.Popen(
             cmd,
             stdout=subprocess.PIPE,
@@ -700,6 +1498,7 @@ class DownloadWorker(QObject):
         )
 
         stderr_lines: deque[str] = deque(maxlen=400)
+        stdout_lines: deque[str] = deque(maxlen=200)
         line_queue: queue.Queue[str] = queue.Queue()
 
         def _drain_stderr() -> None:
@@ -708,24 +1507,58 @@ class DownloadWorker(QObject):
                 stderr_lines.append(line)
                 line_queue.put(line)
 
+        def _drain_generic_stdout() -> None:
+            for raw in self._proc.stdout:
+                line = raw.rstrip("\n")
+                stdout_lines.append(line)
+                match = GENERIC_PROGRESS_RE.search(line)
+                if match:
+                    try:
+                        pct = min(99.0, float(match.group(1).replace(",", ".")))
+                    except ValueError:
+                        pct = -1.0
+                    if pct >= 0:
+                        self.statusChanged.emit(Status.DOWNLOADING.value)
+                        self.progressChanged.emit(pct, "—", "—")
+                if self._cancel:
+                    proc = self._proc
+                    if proc is not None:
+                        terminate_tree(proc)
+                    break
+
         drainer = threading.Thread(target=_drain_stderr, daemon=True)
         drainer.start()
+        stdout_drainer: threading.Thread | None = None
+        if generic:
+            stdout_drainer = threading.Thread(
+                target=_drain_generic_stdout, daemon=True
+            )
+            stdout_drainer.start()
 
         result_msg = ""
         try:
-            if is_ffmpeg:
+            if generic:
+                proc = self._proc
+                while proc.poll() is None:
+                    if self._cancel:
+                        terminate_tree(proc)
+                        break
+                    time.sleep(0.1)
+            elif is_ffmpeg:
                 self._consume_ffmpeg_stderr(line_queue, duration)
             else:
                 result_msg = self._consume_ytdlp_stdout(self._proc)
         finally:
             rc = self._wait_or_kill(self._proc, timeout=10)
             drainer.join(timeout=2)
+            if stdout_drainer is not None:
+                stdout_drainer.join(timeout=2)
             self._proc = None
 
         if self._cancel:
             if is_ffmpeg:
                 self._safe_remove(cmd[-1])
-            else:
+            elif not generic:
                 self._cleanup_temp_files(result_msg)
             return False, self._t("err_cancelled")
 
@@ -733,10 +1566,11 @@ class DownloadWorker(QObject):
             if stderr_lines:
                 log.error("rc=%s | stderr:\n%s", rc, "\n".join(list(stderr_lines)[-15:]))
             else:
-                log.error("rc=%s | stdout final: %r", rc, result_msg[-500:])
+                tail = "\n".join(list(stdout_lines)[-15:]) if generic else result_msg[-500:]
+                log.error("rc=%s | stdout final: %r", rc, tail)
             if is_ffmpeg:
                 self._safe_remove(cmd[-1])
-            else:
+            elif not generic:
                 self._cleanup_temp_files(result_msg)
             if stderr_lines:
                 errors = [
@@ -745,8 +1579,12 @@ class DownloadWorker(QObject):
                 ]
                 msg = errors[-1] if errors else stderr_lines[-1]
                 return False, msg.strip()
+            if generic and stdout_lines:
+                return False, stdout_lines[-1].strip()
             return False, result_msg or self._t("err_process_code", code=rc)
 
+        if generic:
+            return True, ""
         if is_ffmpeg:
             if os.path.exists(cmd[-1]):
                 return True, cmd[-1]

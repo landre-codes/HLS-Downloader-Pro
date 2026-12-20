@@ -142,6 +142,43 @@ def test_batch_options_dialog_uses_expressive_surface():
     assert "batch_options_hint" in text
 
 
+def test_info_dialogs_use_header_surface_and_body_actions():
+    expected = {
+        "ErrorDialog.qml": "dlg_error",
+        "RecoveryDialog.qml": "recovery_title",
+        "CompressSuggestionsDialog.qml": "compress_suggestions",
+        "SimilarityDialog.qml": "similar_title",
+        "BackupLibraryDialog.qml": "backup_library_title",
+        "BatchOptionsDialog.qml": "batch_options",
+        "PlaylistImportDialog.qml": "playlist_title",
+    }
+    for name, title_key in expected.items():
+        text = (_ui() / "dialogs" / name).read_text(encoding="utf-8")
+        assert "AppDialogSurface" in text, name
+        assert "showCloseButton: true" in text, name
+        assert "standardButtons: Dialog.NoButton" in text, name
+        assert "footer: DialogButtonBox" not in text, name
+        assert "contentItem: AppDialogSurface" in text, name
+        assert f"dialog.strings.{title_key}" in text, name
+        # O título nativo do Dialog não é mais usado: o cabeçalho é o da superfície.
+        assert "\n    title:" not in text, name
+
+    error = (_ui() / "dialogs" / "ErrorDialog.qml").read_text(encoding="utf-8")
+    assert 'iconPath("alert")' in error
+    assert "err_dialog_details" in error and "err_dialog_hide" in error
+    assert "bridge.copyLink(dialog.message)" in error
+    recovery = (_ui() / "dialogs" / "RecoveryDialog.qml").read_text(
+        encoding="utf-8"
+    )
+    assert "clearRecoveryMessages()" in recovery
+    assert "recoveryMessages" in recovery
+    compress = (
+        _ui() / "dialogs" / "CompressSuggestionsDialog.qml"
+    ).read_text(encoding="utf-8")
+    for codec in ("av1", "hevc", "h264"):
+        assert f'dialog.estimate("{codec}")' in compress, codec
+
+
 def test_hint_fields_use_localized_context_menu():
     for name in ("AppHintArea.qml", "AppHintField.qml"):
         text = (_ui() / "components" / name).read_text(encoding="utf-8")

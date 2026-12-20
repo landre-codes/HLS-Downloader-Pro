@@ -134,6 +134,89 @@ import "../components"
                                     onActivated: bridge.setNamingMode(currentValue)
                                 }
                             }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 12
+                                AppTipLabel {
+                                    text: strings.engine_label
+                                    tip: strings.engine_tip
+                                    Layout.fillWidth: true
+                                    font.pixelSize: 14
+                                    wrapMode: Text.WordWrap
+                                }
+                                AppComboBox {
+                                    id: engineCombo
+                                    model: [
+                                        { text: strings.engine_ytdlp, value: "yt-dlp" },
+                                        { text: strings.engine_ytdlp_nightly, value: "yt-dlp-nightly" },
+                                        { text: strings.engine_ytdlp_aria2c, value: "yt-dlp-aria2c" },
+                                        { text: strings.engine_ytdlp_ffmpeg, value: "yt-dlp-ffmpeg" },
+                                        { text: strings.engine_gallery_dl, value: "gallery-dl" },
+                                        { text: strings.engine_you_get, value: "you-get" },
+                                        { text: strings.engine_getsauce, value: "getsauce" },
+                                        { text: strings.engine_svtplay_dl, value: "svtplay-dl" },
+                                        { text: strings.engine_aria2c, value: "aria2c" },
+                                        { text: strings.engine_wget, value: "wget" },
+                                        { text: strings.engine_custom, value: "custom" }
+                                    ]
+                                    textRole: "text"
+                                    valueRole: "value"
+                                    currentIndex: {
+                                        var keys = ["yt-dlp", "yt-dlp-nightly",
+                                                    "yt-dlp-aria2c", "yt-dlp-ffmpeg",
+                                                    "gallery-dl", "you-get", "getsauce",
+                                                    "svtplay-dl", "aria2c", "wget",
+                                                    "custom"];
+                                        var idx = keys.indexOf(bridge.engine);
+                                        return idx < 0 ? 0 : idx;
+                                    }
+                                    Layout.preferredWidth: 220
+                                    tipText: strings.engine_tip
+                                    onActivated: bridge.setEngine(currentValue)
+                                }
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                font.pixelSize: 13
+                                color: appRoot.theme.textSecondary
+                                wrapMode: Text.Wrap
+                                text: {
+                                    switch (bridge.engine) {
+                                    case "yt-dlp-nightly": return strings.engine_desc_ytdlp_nightly
+                                    case "yt-dlp-aria2c": return strings.engine_desc_ytdlp_aria2c
+                                    case "yt-dlp-ffmpeg": return strings.engine_desc_ytdlp_ffmpeg
+                                    case "gallery-dl": return strings.engine_desc_gallery_dl
+                                    case "you-get": return strings.engine_desc_you_get
+                                    case "getsauce": return strings.engine_desc_getsauce
+                                    case "svtplay-dl": return strings.engine_desc_svtplay_dl
+                                    case "aria2c": return strings.engine_desc_aria2c
+                                    case "wget": return strings.engine_desc_wget
+                                    case "custom": return strings.engine_desc_custom
+                                    default: return strings.engine_desc_ytdlp
+                                    }
+                                }
+                            }
+                            RowLayout {
+                                visible: bridge.engine === "custom"
+                                Layout.fillWidth: true
+                                spacing: 8
+                                Label {
+                                    text: strings.engine_custom_label
+                                    font.pixelSize: 14
+                                    color: appRoot.theme.textSecondary
+                                    Layout.preferredWidth: 220
+                                    wrapMode: Text.WordWrap
+                                }
+                                AppHintField {
+                                    text: bridge.customCommand
+                                    onEditingFinished: bridge.setCustomCommand(text)
+                                    hint: strings.engine_custom_placeholder
+                                    strings: page.strings
+                                    selectByMouse: true
+                                    Layout.fillWidth: true
+                                    tipText: strings.engine_custom_tip
+                                }
+                            }
                             FolderPickerField {
                                 Layout.fillWidth: true
                                 theme: appRoot.theme

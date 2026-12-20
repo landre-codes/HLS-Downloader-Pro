@@ -2142,6 +2142,128 @@ FFMPEG_SECURITY_MESSAGES: dict[str, dict[str, str]] = {
 for _lang, _messages in FFMPEG_SECURITY_MESSAGES.items():
     BACKEND.setdefault(_lang, {}).update(_messages)
 
+ENGINE_MESSAGES: dict[str, dict[str, str]] = {
+    "pt": {
+        "err_engine_tool_missing": "Ferramenta obrigatória do motor não encontrada: {tool} (instale em Configurações → Dependências).",
+        "err_engine_no_output": "O motor {engine} terminou sem produzir um arquivo de mídia.",
+        "err_custom_empty": "Comando personalizado vazio (defina-o em Configurações → Downloads).",
+        "dep_log_no_asset": "Release de {name} sem asset compatível com esta plataforma.",
+        "dep_log_trying_next_package": "Tentando o próximo gerenciador de pacotes…",
+        "backup_library_restored": "Backup restaurado para: {path}",
+        "backup_library_restore_failed": "Não foi possível restaurar o backup selecionado.",
+    },
+    "pt_pt": {
+        "err_engine_tool_missing": "Ferramenta obrigatória do motor não encontrada: {tool} (instale em Configurações → Dependências).",
+        "err_engine_no_output": "O motor {engine} terminou sem produzir um ficheiro de multimédia.",
+        "err_custom_empty": "Comando personalizado vazio (defina-o em Configurações → Transferências).",
+        "dep_log_no_asset": "Release de {name} sem asset compatível com esta plataforma.",
+        "dep_log_trying_next_package": "A tentar o próximo gestor de pacotes…",
+        "backup_library_restored": "Backup restaurado para: {path}",
+        "backup_library_restore_failed": "Não foi possível restaurar o backup selecionado.",
+    },
+    "en": {
+        "err_engine_tool_missing": "Required engine tool not found: {tool} (install it in Settings → Dependencies).",
+        "err_engine_no_output": "The {engine} engine finished without producing a media file.",
+        "err_custom_empty": "Custom command is empty (set it in Settings → Downloads).",
+        "dep_log_no_asset": "{name} release has no asset compatible with this platform.",
+        "dep_log_trying_next_package": "Trying the next package manager…",
+        "backup_library_restored": "Backup restored to: {path}",
+        "backup_library_restore_failed": "Could not restore the selected backup.",
+    },
+    "es": {
+        "err_engine_tool_missing": "No se encontró la herramienta obligatoria del motor: {tool} (instálala en Ajustes → Dependencias).",
+        "err_engine_no_output": "El motor {engine} terminó sin producir un archivo multimedia.",
+        "err_custom_empty": "Comando personalizado vacío (defínelo en Ajustes → Descargas).",
+        "dep_log_no_asset": "La versión de {name} no tiene un asset compatible con esta plataforma.",
+        "dep_log_trying_next_package": "Probando el siguiente gestor de paquetes…",
+        "backup_library_restored": "Copia de seguridad restaurada en: {path}",
+        "backup_library_restore_failed": "No se pudo restaurar la copia de seguridad seleccionada.",
+    },
+    "de": {
+        "err_engine_tool_missing": "Erforderliches Motor-Werkzeug nicht gefunden: {tool} (in Einstellungen → Abhängigkeiten installieren).",
+        "err_engine_no_output": "Die Engine {engine} wurde beendet, ohne eine Mediendatei zu erzeugen.",
+        "err_custom_empty": "Benutzerdefinierter Befehl ist leer (in Einstellungen → Downloads festlegen).",
+        "dep_log_no_asset": "Release von {name} enthält kein mit dieser Plattform kompatibles Asset.",
+        "dep_log_trying_next_package": "Nächster Paketmanager wird versucht…",
+        "backup_library_restored": "Backup wiederhergestellt nach: {path}",
+        "backup_library_restore_failed": "Das ausgewählte Backup konnte nicht wiederhergestellt werden.",
+    },
+    "it": {
+        "err_engine_tool_missing": "Strumento obbligatorio del motore non trovato: {tool} (installalo in Impostazioni → Dipendenze).",
+        "err_engine_no_output": "Il motore {engine} è terminato senza produrre un file multimediale.",
+        "err_custom_empty": "Comando personalizzato vuoto (impostalo in Impostazioni → Download).",
+        "dep_log_no_asset": "La release di {name} non contiene un asset compatibile con questa piattaforma.",
+        "dep_log_trying_next_package": "Tentativo con il prossimo gestore di pacchetti…",
+        "backup_library_restored": "Backup ripristinato in: {path}",
+        "backup_library_restore_failed": "Impossibile ripristinare il backup selezionato.",
+    },
+    "fr": {
+        "err_engine_tool_missing": "Outil obligatoire du moteur introuvable : {tool} (installez-le dans Paramètres → Dépendances).",
+        "err_engine_no_output": "Le moteur {engine} s'est terminé sans produire de fichier multimédia.",
+        "err_custom_empty": "Commande personnalisée vide (définissez-la dans Paramètres → Téléchargements).",
+        "dep_log_no_asset": "La version de {name} n'a pas d'asset compatible avec cette plateforme.",
+        "dep_log_trying_next_package": "Essai du gestionnaire de paquets suivant…",
+        "backup_library_restored": "Sauvegarde restaurée vers : {path}",
+        "backup_library_restore_failed": "Impossible de restaurer la sauvegarde sélectionnée.",
+    },
+    "ru": {
+        "err_engine_tool_missing": "Обязательный инструмент движка не найден: {tool} (установите его в Настройки → Зависимости).",
+        "err_engine_no_output": "Движок {engine} завершился, не создав медиафайл.",
+        "err_custom_empty": "Пользовательская команда пуста (задайте её в Настройки → Загрузки).",
+        "dep_log_no_asset": "В релизе {name} нет файла, совместимого с этой платформой.",
+        "dep_log_trying_next_package": "Попытка использовать следующий менеджер пакетов…",
+        "backup_library_restored": "Резервная копия восстановлена в: {path}",
+        "backup_library_restore_failed": "Не удалось восстановить выбранную резервную копию.",
+    },
+    "ar": {
+        "err_engine_tool_missing": "أداة المحرك المطلوبة غير موجودة: {tool} (ثبّتها من الإعدادات → التبعيات).",
+        "err_engine_no_output": "انتهى المحرك {engine} دون إنتاج ملف وسائط.",
+        "err_custom_empty": "الأمر المخصص فارغ (حدّده من الإعدادات → التنزيلات).",
+        "dep_log_no_asset": "إصدار {name} لا يحتوي على ملف متوافق مع هذه المنصة.",
+        "dep_log_trying_next_package": "تجربة مدير الحزم التالي…",
+        "backup_library_restored": "تمت استعادة النسخة الاحتياطية إلى: {path}",
+        "backup_library_restore_failed": "تعذّرت استعادة النسخة الاحتياطية المحددة.",
+    },
+    "he": {
+        "err_engine_tool_missing": "הכלי הנדרש למנוע לא נמצא: {tool} (התקן אותו בהגדרות → תלויות).",
+        "err_engine_no_output": "המנוע {engine} הסתיים בלי ליצור קובץ מדיה.",
+        "err_custom_empty": "הפקודה המותאמת אישית ריקה (הגדר אותה בהגדרות → הורדות).",
+        "dep_log_no_asset": "לגרסה של {name} אין קובץ תואם לפלטפורמה הזו.",
+        "dep_log_trying_next_package": "מנסה את מנהל החבילות הבא…",
+        "backup_library_restored": "הגיבוי שוחזר אל: {path}",
+        "backup_library_restore_failed": "לא ניתן היה לשחזר את הגיבוי שנבחר.",
+    },
+    "ja": {
+        "err_engine_tool_missing": "エンジンの必須ツールが見つかりません: {tool}（設定 → 依存関係でインストールしてください）。",
+        "err_engine_no_output": "エンジン {engine} はメディアファイルを生成せずに終了しました。",
+        "err_custom_empty": "カスタムコマンドが空です（設定 → ダウンロードで設定してください）。",
+        "dep_log_no_asset": "{name} のリリースにこのプラットフォーム対応のアセットがありません。",
+        "dep_log_trying_next_package": "次のパッケージマネージャーを試しています…",
+        "backup_library_restored": "バックアップを復元しました: {path}",
+        "backup_library_restore_failed": "選択したバックアップを復元できませんでした。",
+    },
+    "ko": {
+        "err_engine_tool_missing": "엔진 필수 도구를 찾을 수 없습니다: {tool} (설정 → 종속성에서 설치하세요).",
+        "err_engine_no_output": "{engine} 엔진이 미디어 파일을 만들지 않고 종료되었습니다.",
+        "err_custom_empty": "사용자 지정 명령이 비어 있습니다 (설정 → 다운로드에서 설정하세요).",
+        "dep_log_no_asset": "{name} 릴리스에 이 플랫폼과 호환되는 에셋이 없습니다.",
+        "dep_log_trying_next_package": "다음 패키지 관리자를 시도하는 중…",
+        "backup_library_restored": "백업이 복원되었습니다: {path}",
+        "backup_library_restore_failed": "선택한 백업을 복원할 수 없습니다.",
+    },
+    "zh": {
+        "err_engine_tool_missing": "未找到引擎必需的工具：{tool}（请在 设置 → 依赖 中安装）。",
+        "err_engine_no_output": "引擎 {engine} 已结束，但未生成媒体文件。",
+        "err_custom_empty": "自定义命令为空（请在 设置 → 下载 中设置）。",
+        "dep_log_no_asset": "{name} 的发布版本没有与此平台兼容的资源。",
+        "dep_log_trying_next_package": "正在尝试下一个包管理器…",
+        "backup_library_restored": "备份已恢复到：{path}",
+        "backup_library_restore_failed": "无法恢复所选备份。",
+    },
+}
+for _lang, _messages in ENGINE_MESSAGES.items():
+    BACKEND.setdefault(_lang, {}).update(_messages)
+
 def tr(lang: str, key: str, **kw) -> str:
     """Traduz uma chave do backend, com fallback para PT e para a própria chave."""
     catalog = BACKEND.get(lang) or BACKEND[DEFAULT_LANG]

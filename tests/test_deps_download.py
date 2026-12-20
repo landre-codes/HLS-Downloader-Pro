@@ -306,3 +306,145 @@ def test_ffmpeg_static_download_recommends_package_manager():
     for lang in LANGUAGES:
         message = tr(lang, "dep_log_prefer_package_manager")
         assert "apt/dnf/brew" in message, (lang, message)
+
+
+def _spec(key):
+    return next(s for s in deps.SPECS if s.key == key)
+
+
+def test_strategy_optional_engines(monkeypatch):
+    monkeypatch.setattr(config, "is_frozen", lambda: False)
+    monkeypatch.setattr(deps, "_pip_available", lambda: True)
+    assert deps._strategy(_spec("gallery-dl")) == "pip"
+    assert deps._strategy(_spec("you-get")) == "pip"
+    assert deps._strategy(_spec("svtplay-dl")) == "pip"
+    monkeypatch.setattr(config, "is_frozen", lambda: True)
+    assert deps._strategy(_spec("gallery-dl")) == "none"
+
+    monkeypatch.setattr(deps, "_getsauce_platform_key", lambda: ("windows", "amd64"))
+    assert deps._strategy(_spec("getsauce")) == "download"
+    monkeypatch.setattr(deps, "_getsauce_platform_key", lambda: ("beos", "mips"))
+    assert deps._strategy(_spec("getsauce")) == "none"
+
+    monkeypatch.setattr(
+        deps, "_package_commands_for",
+        lambda spec: [["pkg", "install", spec.key]],
+    )
+    assert deps._strategy(_spec("aria2c")) == "package"
+    assert deps._strategy(_spec("wget")) == "package"
+    monkeypatch.setattr(deps, "_package_commands_for", lambda spec: [])
+    assert deps._strategy(_spec("aria2c")) == "none"
+
+
+def test_command_for_cli_tools_and_nightly(monkeypatch):
+    monkeypatch.setattr(deps, "_pip_available", lambda: True)
+    manager = deps.DependencyManager()
+    manager.variant = "nightly"
+    ytdlp = manager._command_for(_spec("ytdlp"))
+    assert ytdlp[-2:] == ["--pre", "yt-dlp"]
+    assert manager._command_for(_spec("gallery-dl")) == [
+        sys.executable, "-m", "pip", "install", "--upgrade", "gallery-dl",
+    ]
+    monkeypatch.setattr(
+        deps, "_package_commands_for",
+        lambda spec: [["pkg", "install", spec.key]],
+    )
+    assert manager._command_for(_spec("wget")) == ["pkg", "install", "wget"]
+
+
+def test_job_for_getsauce_uses_release_download(monkeypatch):
+    monkeypatch.setattr(deps, "_getsauce_platform_key", lambda: ("linux", "amd64"))
+    manager = deps.DependencyManager()
+    job = manager._job_for(_spec("getsauce"))
+    assert job == manager._install_getsauce
+
+
+def test_install_getsauce_from_file_url(tmp_path, monkeypatch):
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    monkeypatch.setattr(config, "tools_dir", lambda: str(tools))
+    monkeypatch.setattr(config, "ensure_tools_on_path", lambda: None)
+    monkeypatch.setattr(deps, "_getsauce_platform_key", lambda: ("windows", "amd64"))
+
+    exe_name = "get-sauce.exe" if os.name == "nt" else "get-sauce"
+    asset_name = "get-sauce_1.0.0_Windows_x86_64.zip"
+    payload = b"getsauce-binary"
+    archive = tmp_path / asset_name
+    _make_zip(archive, {"get-sauce": payload, "README.md": b"doc"})
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    checksums = tmp_path / "checksums.txt"
+    checksums.write_text(f"{digest}  {asset_name}\n", encoding="utf-8")
+    monkeypatch.setattr(
+        deps.DependencyManager,
+        "_fetch_json",
+        lambda self, url, timeout=30: {
+            "assets": [
+                {"name": asset_name, "browser_download_url": archive.as_uri()},
+                {"name": "checksums.txt", "browser_download_url": checksums.as_uri()},
+            ]
+        },
+    )
+
+    manager = deps.DependencyManager()
+    output: list[str] = []
+    manager.installOutput.connect(output.append)
+    assert manager._install_getsauce() is True
+    target = tools / exe_name
+    assert target.exists() and target.read_bytes() == payload
+    assert any("get-sauce" in line for line in output)
+
+
+def test_install_getsauce_rejects_bad_checksum(tmp_path, monkeypatch):
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    monkeypatch.setattr(config, "tools_dir", lambda: str(tools))
+    monkeypatch.setattr(config, "ensure_tools_on_path", lambda: None)
+    monkeypatch.setattr(deps, "_getsauce_platform_key", lambda: ("windows", "amd64"))
+
+    exe_name = "get-sauce.exe" if os.name == "nt" else "get-sauce"
+    asset_name = "get-sauce_1.0.0_Windows_x86_64.zip"
+    archive = tmp_path / asset_name
+    _make_zip(archive, {"get-sauce": b"payload"})
+    checksums = tmp_path / "checksums.txt"
+    checksums.write_text(f"{'0' * 64}  {asset_name}\n", encoding="utf-8")
+    monkeypatch.setattr(
+        deps.DependencyManager,
+        "_fetch_json",
+        lambda self, url, timeout=30: {
+            "assets": [
+                {"name": asset_name, "browser_download_url": archive.as_uri()},
+                {"name": "checksums.txt", "browser_download_url": checksums.as_uri()},
+            ]
+        },
+    )
+    manager = deps.DependencyManager()
+    with pytest.raises(RuntimeError):
+        manager._install_getsauce()
+    assert not (tools / exe_name).exists()
+
+
+def test_install_getsauce_without_asset_raises(tmp_path, monkeypatch):
+    monkeypatch.setattr(deps, "_getsauce_platform_key", lambda: ("windows", "amd64"))
+    monkeypatch.setattr(
+        deps.DependencyManager,
+        "_fetch_json",
+        lambda self, url, timeout=30: {"assets": []},
+    )
+    manager = deps.DependencyManager()
+    with pytest.raises(RuntimeError, match="get-sauce"):
+        manager._install_getsauce()
+
+
+def test_extract_members_ignores_traversal_and_unwanted(tmp_path):
+    archive = tmp_path / "pkg.zip"
+    _make_zip(archive, {
+        "../../evil/get-sauce.exe": b"OK",
+        "nested/dir/README.txt": b"no",
+    })
+    target = tmp_path / "out"
+    found = deps.DependencyManager()._extract_members(
+        str(archive), {"get-sauce.exe"}, str(target)
+    )
+    assert found == {"get-sauce.exe"}
+    assert (target / "get-sauce.exe").read_bytes() == b"OK"
+    assert not (tmp_path.parent / "evil").exists()

@@ -13,6 +13,7 @@ from collections.abc import Callable
 from PySide6.QtCore import Property, QObject, QThread, QUrl, Signal, Slot
 
 from .downloader import DownloadWorker
+from .engines import DEFAULT_ENGINE, get_engine
 from .formats import FORMAT_MODES
 from .i18n import translator
 from .jobs import JobThreadRegistry
@@ -73,6 +74,8 @@ class QueueManager(QObject):
         self._codec = "copy"
         self._compress_level = "medium"
         self._naming_mode = "id"
+        self._engine = DEFAULT_ENGINE
+        self._custom_command = ""
         self._worker_factory = worker_factory
         self.catalog_path = catalog_path
         self._translate: Callable[..., str] = translator("pt")
@@ -146,6 +149,16 @@ class QueueManager(QObject):
     def setNamingMode(self, mode: str) -> None:
         """Nome do arquivo: id (hash estável) ou title (título da página)."""
         self._naming_mode = mode or "id"
+
+    @Slot(str)
+    def setEngine(self, engine: str) -> None:
+        """Motor de download escolhido (ver ``hlsdl.engines``)."""
+        self._engine = get_engine(engine).key
+
+    @Slot(str)
+    def setCustomCommand(self, command: str) -> None:
+        """Comando do motor ``custom`` (placeholders {url}/{outdir}/...)."""
+        self._custom_command = (command or "").strip()
 
     @Slot(int)
     def setConcurrency(self, n: int) -> None:
@@ -440,6 +453,8 @@ class QueueManager(QObject):
             codec="copy",
             compress_level="medium",
             naming_mode=self._naming_mode,
+            engine=self._engine,
+            custom_command=self._custom_command,
             translate=self._translate,
             catalog_path=self.catalog_path,
         )
