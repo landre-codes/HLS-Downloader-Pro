@@ -125,6 +125,12 @@ def _shutdown_qt_helpers(monkeypatch):
             queue.shutdown(timeout=2.0)
         except Exception:
             pass
+    # Coleta ciclos (wrappers Qt <-> callbacks Python) fora do loop de eventos:
+    # se o GC rodar durante um processEvents() posterior, o PySide6 6.12 no
+    # Windows pode derrubar o processo com access violation.
+    import gc
+
+    gc.collect()
 
 
 def process_until(qapp, predicate, timeout: float = 10.0, interval: float = 0.01) -> bool:
