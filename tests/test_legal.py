@@ -23,7 +23,7 @@ def test_legal_documents_exist_and_are_exported():
         assert path.is_file(), name
         text = path.read_text(encoding="utf-8")
         assert "HLS Downloader Pro" in text
-        assert "1.0" in text
+        assert f"Versão {LEGAL_VERSION}" in text
     assert set(LEGAL_DOCUMENTS).issubset(exporter.DOC_FILES)
     assert set(LEGAL_DOCUMENTS).issubset(exporter.SOURCE_FILES)
     terms = (ROOT / "TERMS_OF_USE.md").read_text(encoding="utf-8")

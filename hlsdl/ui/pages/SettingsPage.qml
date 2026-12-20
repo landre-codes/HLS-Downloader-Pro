@@ -427,6 +427,93 @@ import "../components"
                                 wrapMode: Text.Wrap
                                 Layout.fillWidth: true
                             }
+                            Label {
+                                text: strings.cfg_cookies_privacy
+                                font.pixelSize: 13
+                                color: appRoot.theme.textMuted
+                                wrapMode: Text.WordWrap
+                                Layout.fillWidth: true
+                            }
+                        }
+                    }
+
+                    // -------------------------------------------- Privacidade e dados
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: privacyCol.implicitHeight + 32
+                        radius: 12
+                        color: appRoot.theme.cardBg
+                        border.color: appRoot.theme.cardBorder
+                        border.width: 1
+                        ColumnLayout {
+                            id: privacyCol
+                            anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                            anchors.margins: 16
+                            spacing: 12
+                            SectionHeader {
+                                Layout.fillWidth: true
+                                theme: appRoot.theme
+                                iconSource: appRoot.settingsIcon("shield")
+                                title: strings.cfg_privacy_title
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 12
+                                AppTipLabel {
+                                    text: strings.cfg_log_level
+                                    tip: strings.cfg_log_level_tip
+                                    Layout.fillWidth: true
+                                    font.pixelSize: 14
+                                    wrapMode: Text.WordWrap
+                                }
+                                AppComboBox {
+                                    id: logLevelCombo
+                                    objectName: "logLevelCombo"
+                                    model: [
+                                        { text: strings.log_level_info, value: "info" },
+                                        { text: strings.log_level_debug, value: "debug" },
+                                        { text: strings.log_level_warning, value: "warning" }
+                                    ]
+                                    textRole: "text"
+                                    valueRole: "value"
+                                    currentIndex: bridge.logLevel === "debug" ? 1
+                                                  : (bridge.logLevel === "warning" ? 2 : 0)
+                                    Layout.preferredWidth: 220
+                                    tipText: strings.cfg_log_level_tip
+                                    onActivated: bridge.setLogLevel(currentValue)
+                                }
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: strings.cfg_privacy_hint
+                                font.pixelSize: 14
+                                color: appRoot.theme.textSecondary
+                                wrapMode: Text.WordWrap
+                            }
+                            Flow {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                AppButton {
+                                    objectName: "clearLocalDataButton"
+                                    text: strings.cfg_clear_data
+                                    variant: "secondary"
+                                    dangerHover: true
+                                    icon.source: appRoot.iconPath("trash")
+                                    icon.width: 16
+                                    icon.height: 16
+                                    display: AbstractButton.TextBesideIcon
+                                    onClicked: appRoot.openClearDataDialog()
+                                }
+                                AppButton {
+                                    text: strings.legal_about_button
+                                    variant: "secondary"
+                                    icon.source: appRoot.iconPath("shield")
+                                    icon.width: 16
+                                    icon.height: 16
+                                    display: AbstractButton.TextBesideIcon
+                                    onClicked: appRoot.openLegalDialog()
+                                }
+                            }
                         }
                     }
 

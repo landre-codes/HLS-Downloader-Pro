@@ -7,7 +7,7 @@ Quando os documentos mudam de forma relevante, basta incrementar
 
 from __future__ import annotations
 
-LEGAL_VERSION = "1.0"
+LEGAL_VERSION = "1.1"
 LEGAL_DATE = "2026-12-20"
 LEGAL_DOCUMENTS = ("TERMS_OF_USE.md", "PRIVACY.md")
 

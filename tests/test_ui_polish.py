@@ -151,6 +151,7 @@ def test_info_dialogs_use_header_surface_and_body_actions():
         "BackupLibraryDialog.qml": "backup_library_title",
         "BatchOptionsDialog.qml": "batch_options",
         "PlaylistImportDialog.qml": "playlist_title",
+        "ClearDataDialog.qml": "clear_data_title",
     }
     for name, title_key in expected.items():
         text = (_ui() / "dialogs" / name).read_text(encoding="utf-8")
@@ -224,7 +225,7 @@ def test_inputs_and_tables_use_darker_theme_tokens():
 
 def test_settings_cards_have_icon_headers_and_styled_folder_buttons():
     settings = (_ui() / "pages" / "SettingsPage.qml").read_text(encoding="utf-8")
-    assert settings.count("SectionHeader {") == 6
+    assert settings.count("SectionHeader {") == 7
     for icon in ("moon", "download", "shield", "network", "cookie",
                  "package"):
         assert f'settingsIcon("{icon}")' in settings, icon

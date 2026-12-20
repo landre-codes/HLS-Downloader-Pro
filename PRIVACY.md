@@ -1,6 +1,6 @@
 # Aviso de privacidade — HLS Downloader Pro
 
-**Versão 1.0 — 20/12/2026**
+**Versão 1.1 — 20/12/2026**
 
 Este aviso explica quais dados o HLS Downloader Pro trata, onde ficam e o que
 sai do seu computador. Em resumo: **o aplicativo não tem telemetria, não
@@ -30,9 +30,15 @@ que você configura ou baixa fica armazenado localmente.
 - **Backups de compressão**: originais arquivados em `HLS-Backups`, quando
   você escolhe manter o original.
 
-Você controla esses dados: pode apagar configurações, logs, catálogo,
-sidecars e a pasta de miniaturas a qualquer momento, ou desinstalar o
-aplicativo (os arquivos baixados por você não são apagados).
+Você controla esses dados: em **Configurações → Privacidade e dados** é
+possível escolher o **nível de log** (Normal, Detalhado ou Somente avisos e
+erros) e usar **Limpar dados locais** para remover seletivamente logs,
+miniaturas temporárias, catálogo local, histórico da fila (itens finalizados e
+`queue.json`), sidecars de integridade na pasta de saída e avisos de
+recuperação. A limpeza é bloqueada enquanto há downloads ou compressão em
+andamento; os arquivos de mídia baixados por você não são apagados.
+Configurações, logs, catálogo, sidecars e a pasta de miniaturas também podem
+ser apagados manualmente a qualquer momento, ou desinstalando o aplicativo.
 
 ## 2. Conexões de rede
 
@@ -61,7 +67,10 @@ O aplicativo só se conecta à rede quando necessário para a sua solicitação:
   redirecionamentos para outros hosts.
 - Cookies só são usados se você habilitar a opção e apontar um arquivo
   `cookies.txt` ou escolher um navegador instalado; eles são aplicados às
-  ferramentas de download e apenas aos domínios compatíveis.
+  ferramentas de download e apenas aos domínios compatíveis. Cookies do
+  navegador são lidos somente pelas ferramentas externas (`yt-dlp`/`gallery-dl`)
+  a partir do perfil escolhido; o arquivo `cookies.txt` permanece no seu
+  computador e não é copiado pelo app.
 - **Fallback por navegador** (`Playwright`/`puppeteer-core`): usa um navegador
   Chromium já instalado no sistema, em modo headless, com **contexto limpo e
   efêmero** — sem o seu perfil, histórico ou cookies do navegador. Requisições

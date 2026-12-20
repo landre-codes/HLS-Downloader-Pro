@@ -152,14 +152,17 @@ def _enable_crash_log() -> None:
             _CRASH_FILE = None
 
 
-def setup_logging(verbose: bool = False) -> None:
+def setup_logging(verbose: bool = False, level_name: str = "info") -> None:
     """Configura logs rotativos, crash log, hooks e mensagens do Qt/QML."""
     global _LOG_CONFIGURED
     if _LOG_CONFIGURED:
         return
     _LOG_CONFIGURED = True
 
-    level = logging.DEBUG if verbose else logging.INFO
+    from .log_settings import log_level_value, set_cli_verbose
+
+    set_cli_verbose(verbose)
+    level = logging.DEBUG if verbose else log_level_value(level_name)
     fmt = logging.Formatter(
         "%(asctime)s %(levelname)s %(name)s: %(message)s"
     )

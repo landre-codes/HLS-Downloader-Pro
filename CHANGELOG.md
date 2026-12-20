@@ -6,6 +6,23 @@ e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Melhorias de privacidade
+
+- **Nível de log configurável**: Configurações → Privacidade e dados permite
+  escolher Normal, Detalhado (debug) ou Somente avisos e erros; a mudança vale
+  na hora, é persistida em `settings.ini` (`privacy/log_level`) e a redação de
+  tokens/cookies continua sempre ativa (`--verbose` da CLI tem prioridade).
+- **Limpar dados locais**: novo diálogo com seleção de logs (truncados mesmo
+  com o handler ativo, rotações removidas e crash log), miniaturas temporárias,
+  catálogo SQLite (`-wal`/`-shm`/`-journal`), histórico da fila (itens
+  finalizados + `queue.json`), sidecars de integridade na pasta de saída e
+  avisos de recuperação. Bloqueado enquanto houver download/compressão ativo.
+- **Aviso de cookies**: a seção Cookies agora esclarece que cookies do
+  navegador são opt-in e lidos apenas por yt-dlp/gallery-dl no perfil
+  escolhido, e que `cookies.txt` permanece local.
+- **Documentos legais 1.1**: `PRIVACY.md` e `TERMS_OF_USE.md` atualizados com
+  os novos controles; consentimento pedido novamente uma vez.
+
 ## [1.7.1] - 2026-12-20 — documentos legais nos pacotes
 
 ### Correções

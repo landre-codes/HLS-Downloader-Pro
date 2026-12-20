@@ -2264,6 +2264,77 @@ ENGINE_MESSAGES: dict[str, dict[str, str]] = {
 for _lang, _messages in ENGINE_MESSAGES.items():
     BACKEND.setdefault(_lang, {}).update(_messages)
 
+
+PRIVACY_MESSAGES: dict[str, dict[str, str]] = {
+    "pt": {
+        "privacy_cleared": "Dados locais selecionados foram limpos.",
+        "privacy_clear_busy": "Pare os downloads e a compressão antes de limpar os dados locais.",
+        "privacy_clear_failed": "Não foi possível limpar todos os dados locais: {err}"
+    },
+    "pt_pt": {
+        "privacy_cleared": "Os dados locais selecionados foram limpos.",
+        "privacy_clear_busy": "Pare as transferências e a compressão antes de limpar os dados locais.",
+        "privacy_clear_failed": "Não foi possível limpar todos os dados locais: {err}"
+    },
+    "en": {
+        "privacy_cleared": "Selected local data has been cleared.",
+        "privacy_clear_busy": "Stop downloads and compression before clearing local data.",
+        "privacy_clear_failed": "Could not clear all local data: {err}"
+    },
+    "es": {
+        "privacy_cleared": "Se han limpiado los datos locales seleccionados.",
+        "privacy_clear_busy": "Detén las descargas y la compresión antes de limpiar los datos locales.",
+        "privacy_clear_failed": "No se pudieron limpiar todos los datos locales: {err}"
+    },
+    "de": {
+        "privacy_cleared": "Ausgewählte lokale Daten wurden gelöscht.",
+        "privacy_clear_busy": "Beende Downloads und Komprimierung, bevor du lokale Daten löschst.",
+        "privacy_clear_failed": "Nicht alle lokalen Daten konnten gelöscht werden: {err}"
+    },
+    "it": {
+        "privacy_cleared": "I dati locali selezionati sono stati eliminati.",
+        "privacy_clear_busy": "Ferma download e compressione prima di eliminare i dati locali.",
+        "privacy_clear_failed": "Impossibile eliminare tutti i dati locali: {err}"
+    },
+    "fr": {
+        "privacy_cleared": "Les données locales sélectionnées ont été effacées.",
+        "privacy_clear_busy": "Arrêtez les téléchargements et la compression avant d'effacer les données locales.",
+        "privacy_clear_failed": "Impossible d'effacer toutes les données locales : {err}"
+    },
+    "ru": {
+        "privacy_cleared": "Выбранные локальные данные очищены.",
+        "privacy_clear_busy": "Остановите загрузки и сжатие перед очисткой локальных данных.",
+        "privacy_clear_failed": "Не удалось очистить все локальные данные: {err}"
+    },
+    "ar": {
+        "privacy_cleared": "تم مسح البيانات المحلية المحددة.",
+        "privacy_clear_busy": "أوقف التنزيلات والضغط قبل مسح البيانات المحلية.",
+        "privacy_clear_failed": "تعذر مسح جميع البيانات المحلية: {err}"
+    },
+    "he": {
+        "privacy_cleared": "הנתונים המקומיים שנבחרו נוקו.",
+        "privacy_clear_busy": "עצרו הורדות ודחיסה לפני ניקוי הנתונים המקומיים.",
+        "privacy_clear_failed": "לא ניתן היה לנקות את כל הנתונים המקומיים: {err}"
+    },
+    "ja": {
+        "privacy_cleared": "選択したローカルデータを削除しました。",
+        "privacy_clear_busy": "ローカルデータを削除する前に、ダウンロードと圧縮を停止してください。",
+        "privacy_clear_failed": "一部のローカルデータを削除できませんでした: {err}"
+    },
+    "ko": {
+        "privacy_cleared": "선택한 로컬 데이터를 지웠습니다.",
+        "privacy_clear_busy": "로컬 데이터를 지우기 전에 다운로드와 압축을 중지하세요.",
+        "privacy_clear_failed": "일부 로컬 데이터를 지우지 못했습니다: {err}"
+    },
+    "zh": {
+        "privacy_cleared": "已清除所选本地数据。",
+        "privacy_clear_busy": "清除本地数据前，请先停止下载和压缩。",
+        "privacy_clear_failed": "无法清除全部本地数据：{err}"
+    },
+}
+for _lang, _messages in PRIVACY_MESSAGES.items():
+    BACKEND.setdefault(_lang, {}).update(_messages)
+
 def tr(lang: str, key: str, **kw) -> str:
     """Traduz uma chave do backend, com fallback para PT e para a própria chave."""
     catalog = BACKEND.get(lang) or BACKEND[DEFAULT_LANG]

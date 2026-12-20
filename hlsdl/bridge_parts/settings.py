@@ -8,7 +8,17 @@ from PySide6.QtCore import Property, Qt, Slot
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QFileDialog
 
-from ..config import BROWSERS, backup_library_dir, is_portable
+from ..config import (
+    BROWSERS,
+    app_dir,
+    backup_library_dir,
+    catalog_path,
+    crash_log_path,
+    is_frozen,
+    is_portable,
+    log_path,
+    thumbs_dir,
+)
 from ..deps import YTDLP_VARIANTS
 from ..engines import DEFAULT_ENGINE, ENGINE_KEYS
 from ..formats import (
@@ -25,6 +35,13 @@ from ..formats import (
 from ..i18n import LANGUAGE_NAMES, LANGUAGES, is_rtl
 from ..integrity import cleanup_sidecars, set_sidecars_enabled
 from ..legal import LEGAL_VERSION
+from ..log_settings import apply_log_level, normalize_log_level
+from ..privacy import (
+    clear_catalog,
+    clear_log_files,
+    clear_sidecars,
+    clear_thumbnails,
+)
 from .signals import *
 
 
@@ -258,6 +275,91 @@ class SettingsMixin(BridgeSignals):
         self._legal_accepted_version = LEGAL_VERSION
         self._save("legal/accepted_version", LEGAL_VERSION)
         self.legalChanged.emit()
+
+    @Property(str, notify=logLevelChanged)
+    def logLevel(self) -> str:
+        return self._log_level
+
+    @Slot(str)
+    def setLogLevel(self, level: str) -> None:
+        name = normalize_log_level(level)
+        if name == self._log_level:
+            return
+        self._log_level = name
+        apply_log_level(name)
+        self._save("privacy/log_level", name)
+        self.logLevelChanged.emit(name)
+
+    @Slot(bool, bool, bool, bool, bool, bool)
+    def clearLocalData(
+        self,
+        logs: bool,
+        thumbnails: bool,
+        catalog: bool,
+        queue_history: bool,
+        sidecars: bool,
+        recovery: bool,
+    ) -> None:
+        """Remove dados locais selecionados (Configurações → Privacidade)."""
+        if self.queueActive or self.compressionActive:
+            self.notifyText.emit(self._tr("privacy_clear_busy"))
+            return
+        errors: list[str] = []
+        if logs:
+            paths: list[str] = []
+            crashes: list[str] = []
+            try:
+                paths.append(log_path())
+            except OSError:
+                pass
+            try:
+                crashes.append(crash_log_path())
+            except OSError:
+                pass
+            if not is_frozen():
+                paths.append(os.path.join(app_dir(), "hls_downloader.log"))
+                crashes.append(os.path.join(app_dir(), "hlsdl-crash.log"))
+            _cleared, log_errors = clear_log_files(paths, crashes)
+            errors.extend(log_errors)
+        if thumbnails:
+            try:
+                folder = thumbs_dir()
+            except OSError:
+                folder = ""
+            _ok, thumb_errors = clear_thumbnails(folder)
+            errors.extend(thumb_errors)
+        if catalog:
+            try:
+                db_path = catalog_path()
+            except OSError:
+                db_path = ""
+            _ok, catalog_errors = clear_catalog(db_path)
+            errors.extend(catalog_errors)
+        if queue_history:
+            try:
+                self.clearFinished()
+                self.single_manager.clearFinished()
+                self.clearCompressionFinished()
+                self._sync_single_item()
+            except Exception as exc:  # limpeza não pode derrubar a GUI
+                errors.append(str(exc))
+            if self._persist_timer is not None:
+                self._persist_timer.stop()
+            state_file = getattr(self, "_queue_state_path", "")
+            if state_file and os.path.isfile(state_file):
+                try:
+                    os.remove(state_file)
+                except OSError as exc:
+                    errors.append(f"{os.path.basename(state_file)}: {exc}")
+        if sidecars:
+            clear_sidecars(self._output_folder)
+        if recovery and self._recovery_messages:
+            self._recovery_messages = []
+            self.recoveryChanged.emit()
+        if errors:
+            self.notifyText.emit(self._tr("privacy_clear_failed", err=errors[0]))
+        else:
+            self.notifyText.emit(self._tr("privacy_cleared"))
 
     @Slot(str)
     def setCustomCommand(self, command: str) -> None:

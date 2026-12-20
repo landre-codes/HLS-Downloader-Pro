@@ -322,6 +322,7 @@ ApplicationWindow {
         legalDialog.firstRun = !bridge.legalAccepted
         legalDialog.open()
     }
+    function openClearDataDialog() { clearDataDialog.open() }
     function afterLegalAccepted() {
         root.maybeShowDepsPrompt()
         root.maybeShowRecovery()
@@ -1279,6 +1280,13 @@ ApplicationWindow {
     LegalDialog {
         id: legalDialog
         objectName: "legalDialog"
+        appRoot: root
+        strings: root.strings
+    }
+
+    ClearDataDialog {
+        id: clearDataDialog
+        objectName: "clearDataDialog"
         appRoot: root
         strings: root.strings
     }

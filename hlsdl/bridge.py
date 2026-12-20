@@ -59,6 +59,7 @@ from .formats import (
 )
 from .i18n import detect_language, tr
 from .integrity import recover_journals, set_sidecars_enabled, verify_completion
+from .log_settings import apply_log_level, normalize_log_level
 from .model import DownloadFilterProxyModel, DownloadModel
 from .playlist import PlaylistLoader
 from .queue import QueueManager
@@ -126,6 +127,10 @@ class Bridge(
         self._legal_accepted_version = str(
             self._settings.value("legal/accepted_version", "") or ""
         ).strip()
+        self._log_level = normalize_log_level(
+            self._settings.value("privacy/log_level", "info")
+        )
+        apply_log_level(self._log_level)
         stored_lang = str(self._settings.value("i18n/language", "") or "").strip()
         self._lang = detect_language(stored_lang)
         self._apply_layout_direction()

@@ -263,6 +263,12 @@ Resumo de privacidade:
   use as permissões do sistema operacional e criptografia de disco (BitLocker,
   FileVault, LUKS) se precisar de proteção em repouso — veja detalhes em
   [`PRIVACY.md`](PRIVACY.md).
+- **Controles em Configurações → Privacidade e dados**: nível de log (Normal,
+  Detalhado ou Somente avisos/erros, com redação sempre ativa) e **Limpar dados
+  locais** (logs, miniaturas, catálogo, histórico da fila, sidecars e avisos de
+  recuperação) — bloqueado enquanto houver downloads/compressão ativos; a aba
+  Cookies traz o aviso de que cookies do navegador são opt-in e lidos apenas
+  pelas ferramentas externas.
 
 ## Modo portátil
 
@@ -487,6 +493,7 @@ python scripts/dev/layout_debug.py       # dump da geometria do layout
 | `hlsdl/naming.py`, `hlsdl/urlutils.py` | Nomes de arquivo e URLs |
 | `hlsdl/services/` | Scraper HTML, fallback por navegador (Playwright/Puppeteer + Node), utilitários de processo/ffmpeg |
 | `hlsdl/legal.py`, `TERMS_OF_USE.md`, `PRIVACY.md` | Versão do consentimento e documentos legais/de privacidade |
+| `hlsdl/log_settings.py`, `hlsdl/privacy.py` | Nível de log em runtime e limpeza seletiva de dados locais |
 | `hlsdl/diagnostics.py`, `diagnostico.py` | Relatório de ambiente, telas, escala, ferramentas e encoders |
 | `hlsdl/exporter.py`, `exportar.py` | Pacotes de código-fonte/portátil e `SHA256SUMS.txt` |
 | `hlsdl/ui/main.qml` | Shell da janela: título, abas, atalhos, drop zone e tema |
