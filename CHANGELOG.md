@@ -6,6 +6,25 @@ e o versionamento segue [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+## [1.9.0] - 2026-12-20 — bloqueio de anúncios no navegador
+
+### Bloqueio de anúncios no fallback por navegador
+
+- **Anúncios/rastreadores bloqueados por padrão** no Playwright/Puppeteer:
+  hosts e padrões de caminho conhecidos (doubleclick, googlesyndication,
+  taboola, popunders, prebid etc.) são abortados, popups são fechados,
+  service workers ficam desativados na rota e o Chromium sobe com flags sem
+  extensões/sync/background networking. Mídias reconhecidas nunca são
+  bloqueadas e a URL inicial sempre é permitida.
+- **Modo leve opcional**: bloqueia imagens, fontes e CSS no fallback para
+  reduzir tráfego (scripts, XHR/fetch, documentos e mídia continuam ativos).
+- **Configurável**: dois interruptores em Configurações → Privacidade e dados
+  (`privacy/browser_block_ads` ligado por padrão e `privacy/browser_light_mode`
+  desligado), persistidos, repassados pela fila/worker e com textos nos 13
+  idiomas.
+- **Documentos legais 1.2**: `PRIVACY.md` e `TERMS_OF_USE.md` descrevem o
+  bloqueio e o Modo leve; consentimento pedido novamente uma vez.
+
 ## [1.8.1] - 2026-12-20 — correção de testes em locale EN
 
 ### Correções

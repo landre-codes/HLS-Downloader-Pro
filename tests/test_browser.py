@@ -18,10 +18,11 @@ def _no_dns(monkeypatch):
     monkeypatch.setattr(browser, "resolves_to_local", lambda host, port=None: False)
 
 
-def _route(url: str):
+def _route(url: str, resource_type: str = "xhr"):
     class FakeRequest:
         def __init__(self, target: str):
             self.url = target
+            self.resource_type = resource_type
 
     class FakeRoute:
         def __init__(self, target: str):
@@ -35,6 +36,21 @@ def _route(url: str):
             self.actions.append("abort")
 
     return FakeRoute(url)
+
+
+def test_is_ad_or_tracker_blocks_known_hosts_and_keeps_media():
+    assert browser._is_ad_or_tracker("https://doubleclick.net/pagead/js/adsbygoogle.js")
+    assert browser._is_ad_or_tracker("https://securepubads.g.doubleclick.net/tag/js/gpt.js")
+    assert browser._is_ad_or_tracker("https://www.googletagmanager.com/gtag/js?id=G-1")
+    assert browser._is_ad_or_tracker("https://cdn.example/ads/banner.js")
+    assert browser._is_ad_or_tracker("https://cdn.example/popunder.js")
+    assert browser._is_ad_or_tracker("https://cdn.example/prebid.js")
+    # Mídia reconhecida nunca é bloqueada, mesmo com caminho suspeito.
+    assert not browser._is_ad_or_tracker("https://cdn.example/ads/video.mp4")
+    assert not browser._is_ad_or_tracker("https://cdn.example/ad/master.m3u8")
+    assert not browser._is_ad_or_tracker("https://cdn.example/download/file.mkv")
+    assert not browser._is_ad_or_tracker("https://cdn.example/app.js")
+    assert not browser._is_ad_or_tracker("file:///etc/passwd")
 
 
 def test_build_media_from_probe_ranks_dedupes_and_filters():
@@ -188,10 +204,12 @@ def test_discover_with_browser_uses_probe_and_bounds_options(monkeypatch):
     monkeypatch.setattr(browser, "_puppeteer_available", lambda: False)
     seen: dict = {}
 
-    def fake_probe(url, browser_path, user_agent, timeout, wait_ms, allow_private=False):
+    def fake_probe(url, browser_path, user_agent, timeout, wait_ms,
+                   allow_private=False, block_ads=True, light_mode=False):
         seen.update(
             url=url, browser_path=browser_path, user_agent=user_agent,
             timeout=timeout, wait_ms=wait_ms, allow_private=allow_private,
+            block_ads=block_ads, light_mode=light_mode,
         )
         return {
             "page_url": url,
@@ -202,7 +220,8 @@ def test_discover_with_browser_uses_probe_and_bounds_options(monkeypatch):
 
     monkeypatch.setattr(browser, "_probe_playwright", fake_probe)
     media = browser.discover_with_browser(
-        "https://site.example/watch", user_agent="ua", timeout=999, wait_ms=99999
+        "https://site.example/watch", user_agent="ua", timeout=999, wait_ms=99999,
+        block_ads=False, light_mode=True,
     )
     assert media is not None and media.url == "https://cdn.example/live.m3u8"
     assert seen["browser_path"] == "/usr/bin/chromium"
@@ -210,6 +229,7 @@ def test_discover_with_browser_uses_probe_and_bounds_options(monkeypatch):
     assert seen["timeout"] == browser._PROBE_TIMEOUT_MAX
     assert seen["wait_ms"] == browser._WAIT_MS_MAX
     assert seen["allow_private"] is False
+    assert seen["block_ads"] is False and seen["light_mode"] is True
 
     monkeypatch.setattr(browser, "_probe_playwright", lambda *a, **k: None)
     assert browser.discover_with_browser("https://site.example/watch") is None
@@ -230,7 +250,8 @@ def test_discover_falls_back_to_puppeteer_when_playwright_fails(monkeypatch):
     monkeypatch.setattr(browser, "_probe_playwright", lambda *a, **k: None)
     calls: list[str] = []
 
-    def fake_puppeteer(url, browser_path, user_agent, timeout, wait_ms, allow_private=False):
+    def fake_puppeteer(url, browser_path, user_agent, timeout, wait_ms,
+                       allow_private=False, block_ads=True, light_mode=False):
         calls.append(url)
         return {
             "page_url": url,
@@ -311,6 +332,9 @@ def test_probe_playwright_collects_requests_responses_dom_and_routes(monkeypatch
             state["route_pattern"] = pattern
             state["route"] = handler
 
+        def on(self, event, callback):
+            state.setdefault("context_events", {})[event] = callback
+
         def new_page(self):
             return FakePage()
 
@@ -351,7 +375,10 @@ def test_probe_playwright_collects_requests_responses_dom_and_routes(monkeypatch
     assert state["waits"] == [1500, 900]
     assert state["launch"]["executable_path"] == "/usr/bin/chromium"
     assert state["launch"]["headless"] is True
+    assert "--disable-extensions" in state["launch"]["args"]
     assert state["context"]["user_agent"] == "ua"
+    assert state["context"]["service_workers"] == "block"
+    assert "page" in state["context_events"]
     assert state["closed"] is True
     assert "https://cdn.example/live.m3u8" in probe["urls"]
     assert "https://cdn.example/seg.ts" in probe["urls"]
@@ -377,6 +404,91 @@ def test_probe_playwright_collects_requests_responses_dom_and_routes(monkeypatch
     script = _route("file:///etc/passwd")
     state["route"](script)
     assert script.actions == ["abort"]
+    # Anúncios/rastreadores conhecidos são abortados por padrão.
+    ad = _route("https://doubleclick.net/pagead/js/adsbygoogle.js", "script")
+    state["route"](ad)
+    assert ad.actions == ["abort"]
+    ad_path = _route("https://cdn.example/ads/banner.js", "script")
+    state["route"](ad_path)
+    assert ad_path.actions == ["abort"]
+    # Mídia da página nunca é bloqueada pelo filtro de anúncios.
+    media = _route("https://cdn.example/ads/video.mp4", "media")
+    state["route"](media)
+    assert media.actions == ["continue"]
+
+
+def test_probe_playwright_light_mode_and_ads_toggle(monkeypatch):
+    state: dict = {}
+
+    class FakePage:
+        url = "https://site.example/final"
+
+        def on(self, event, callback):
+            pass
+
+        def goto(self, url, **kwargs):
+            pass
+
+        def wait_for_timeout(self, ms):
+            pass
+
+        def evaluate(self, script):
+            return {"href": "https://site.example/final", "title": "x", "dom": [], "resources": []}
+
+    class FakeContext:
+        def route(self, pattern, handler):
+            state["route"] = handler
+
+        def on(self, event, callback):
+            pass
+
+        def new_page(self):
+            return FakePage()
+
+    class FakeBrowser:
+        def new_context(self, **kwargs):
+            return FakeContext()
+
+        def close(self):
+            pass
+
+    class FakeChromium:
+        def launch(self, **kwargs):
+            return FakeBrowser()
+
+    class FakePlaywright:
+        chromium = FakeChromium()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    package = types.ModuleType("playwright")
+    sync_api = types.ModuleType("playwright.sync_api")
+    sync_api.sync_playwright = lambda: FakePlaywright()
+    package.sync_api = sync_api
+    monkeypatch.setitem(sys.modules, "playwright", package)
+    monkeypatch.setitem(sys.modules, "playwright.sync_api", sync_api)
+
+    probe = browser._probe_playwright(
+        "https://site.example/watch", "/usr/bin/chromium", "ua", 10.0, 500,
+        block_ads=False, light_mode=True,
+    )
+    assert probe is not None
+    for rtype in ("image", "font", "stylesheet"):
+        r = _route("https://cdn.example/poster.jpg", rtype)
+        state["route"](r)
+        assert r.actions == ["abort"], rtype
+    for rtype in ("script", "xhr", "fetch", "media", "document"):
+        r = _route("https://cdn.example/app.js", rtype)
+        state["route"](r)
+        assert r.actions == ["continue"], rtype
+    # Com block_ads=False, anúncio conhecido não é bloqueado pelo filtro.
+    ad = _route("https://doubleclick.net/pagead/js/adsbygoogle.js", "script")
+    state["route"](ad)
+    assert ad.actions == ["continue"]
 
 
 def test_probe_playwright_rejects_final_url_blocked_by_policy(monkeypatch):
@@ -445,14 +557,14 @@ def test_probe_puppeteer_runs_node_with_system_browser(monkeypatch):
             {"url": "https://cdn.example/api/stream", "content_type": "application/vnd.apple.mpegurl"}
         ],
     }
-    captured: dict = {}
+    captured: dict = {"cmds": [], "kwargs": []}
 
     class FakeProc:
         returncode = 0
 
         def __init__(self, cmd, **kwargs):
-            captured["cmd"] = cmd
-            captured["kwargs"] = kwargs
+            captured["cmds"].append(cmd)
+            captured["kwargs"].append(kwargs)
             self.pid = 123
 
         def communicate(self, timeout=None):
@@ -466,13 +578,14 @@ def test_probe_puppeteer_runs_node_with_system_browser(monkeypatch):
         "https://site.example/watch", "/opt/chrome", "ua", 10.0, 1200
     )
     assert probe is not None
-    cmd = captured["cmd"]
+    cmd = captured["cmds"][0]
     assert cmd[0] == "/usr/bin/node"
     assert cmd[2] == browser._PUPPETEER_PROBE_JS
     assert cmd[3:6] == ["https://site.example/watch", "/opt/chrome", "1200"]
     assert cmd[6] == "10000"
     assert cmd[7] == "ua"
-    assert "NODE_PATH" in captured["kwargs"]["env"]
+    assert cmd[8:10] == ["1", "0"]
+    assert "NODE_PATH" in captured["kwargs"][0]["env"]
     assert probe["urls"] == ["https://cdn.example/video.m3u8"]
     assert probe["dom_urls"] == ["/clip.mp4"]
     assert probe["typed"] == [
@@ -480,6 +593,14 @@ def test_probe_puppeteer_runs_node_with_system_browser(monkeypatch):
     ]
     assert probe["page_url"] == "https://site.example/final"
     assert probe["thumbnail"] == "/poster.png"
+    # Flags de bloqueio são repassadas ao script Node (e o hostlist embutido).
+    browser._probe_puppeteer(
+        "https://site.example/watch", "/opt/chrome", "ua", 10.0, 1200,
+        block_ads=False, light_mode=True,
+    )
+    cmd2 = captured["cmds"][1]
+    assert cmd2[8:10] == ["0", "1"]
+    assert "doubleclick.net" in cmd2[2] and "isAdUrl" in cmd2[2]
 
 
 def test_probe_puppeteer_handles_timeout_and_bad_output(monkeypatch):

@@ -1,6 +1,6 @@
 # Aviso de privacidade — HLS Downloader Pro
 
-**Versão 1.1 — 20/12/2026**
+**Versão 1.2 — 20/12/2026**
 
 Este aviso explica quais dados o HLS Downloader Pro trata, onde ficam e o que
 sai do seu computador. Em resumo: **o aplicativo não tem telemetria, não
@@ -75,7 +75,12 @@ O aplicativo só se conecta à rede quando necessário para a sua solicitação:
   Chromium já instalado no sistema, em modo headless, com **contexto limpo e
   efêmero** — sem o seu perfil, histórico ou cookies do navegador. Requisições
   para hosts locais/privados são bloqueadas quando a página de origem é
-  pública.
+  pública. Por padrão, domínios/padrões conhecidos de anúncios, popunders e
+  rastreadores são bloqueados e popups são fechados; esse bloqueio pode ser
+  desligado em Configurações → Privacidade e dados, onde também há o **Modo
+  leve** opcional (bloqueia imagens, fontes e CSS no fallback). O bloqueio
+  atua somente nesse navegador isolado do fallback, não no seu navegador
+  pessoal nem em anúncios servidos pela mesma origem da página.
 - Links abertos por botões (repositório, issues, página da release) são
   abertos no seu navegador padrão, sujeitos à política desse navegador.
 

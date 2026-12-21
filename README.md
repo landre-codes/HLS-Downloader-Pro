@@ -231,6 +231,13 @@ candidatos para o fluxo normal (`yt-dlp` → `ffmpeg` → HTTP direto).
   app tenta o Puppeteer.
 - **Política de rede**: em páginas públicas, requisições e redirecionamentos
   para loopback/rede local são bloqueados também durante a renderização.
+- **Anúncios e rastreadores** (ligado por padrão): domínios/padrões conhecidos
+  de anúncios, popunders e rastreadores são abortados, popups são fechados,
+  service workers não interceptam as rotas e o Chromium sobe sem extensões,
+  sincronização ou serviços de fundo. Em **Configurações → Privacidade e
+  dados** dá para desligar esse bloqueio ou ativar o **Modo leve**, que também
+  bloqueia imagens, fontes e CSS (scripts, XHR/fetch e mídia continuam
+  ativos). Mídias reconhecidas nunca são bloqueadas.
 
 Sem driver ou navegador compatível, o fallback é ignorado sem erro.
 
@@ -264,8 +271,10 @@ Resumo de privacidade:
   FileVault, LUKS) se precisar de proteção em repouso — veja detalhes em
   [`PRIVACY.md`](PRIVACY.md).
 - **Controles em Configurações → Privacidade e dados**: nível de log (Normal,
-  Detalhado ou Somente avisos/erros, com redação sempre ativa) e **Limpar dados
-  locais** (logs, miniaturas, catálogo, histórico da fila, sidecars e avisos de
+  Detalhado ou Somente avisos/erros, com redação sempre ativa), **bloqueio de
+  anúncios/rastreadores** no fallback por navegador (ligado por padrão) e
+  **Modo leve** (bloqueia imagens/fontes/CSS), além de **Limpar dados locais**
+  (logs, miniaturas, catálogo, histórico da fila, sidecars e avisos de
   recuperação) — bloqueado enquanto houver downloads/compressão ativos; a aba
   Cookies traz o aviso de que cookies do navegador são opt-in e lidos apenas
   pelas ferramentas externas.

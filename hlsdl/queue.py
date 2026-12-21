@@ -76,6 +76,8 @@ class QueueManager(QObject):
         self._naming_mode = "id"
         self._engine = DEFAULT_ENGINE
         self._custom_command = ""
+        self._browser_block_ads = True
+        self._browser_light_mode = False
         self._worker_factory = worker_factory
         self.catalog_path = catalog_path
         self._translate: Callable[..., str] = translator("pt")
@@ -159,6 +161,16 @@ class QueueManager(QObject):
     def setCustomCommand(self, command: str) -> None:
         """Comando do motor ``custom`` (placeholders {url}/{outdir}/...)."""
         self._custom_command = (command or "").strip()
+
+    @Slot(bool)
+    def setBrowserBlockAds(self, enabled: bool) -> None:
+        """Bloqueia anúncios/rastreadores no fallback por navegador."""
+        self._browser_block_ads = bool(enabled)
+
+    @Slot(bool)
+    def setBrowserLightMode(self, enabled: bool) -> None:
+        """Modo leve: bloqueia imagens/fontes/CSS no fallback por navegador."""
+        self._browser_light_mode = bool(enabled)
 
     @Slot(int)
     def setConcurrency(self, n: int) -> None:
@@ -455,6 +467,8 @@ class QueueManager(QObject):
             naming_mode=self._naming_mode,
             engine=self._engine,
             custom_command=self._custom_command,
+            browser_block_ads=self._browser_block_ads,
+            browser_light_mode=self._browser_light_mode,
             translate=self._translate,
             catalog_path=self.catalog_path,
         )

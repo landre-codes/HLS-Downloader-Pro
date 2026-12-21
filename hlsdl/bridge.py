@@ -131,6 +131,12 @@ class Bridge(
             self._settings.value("privacy/log_level", "info")
         )
         apply_log_level(self._log_level)
+        self._browser_block_ads = self._setting_bool(
+            "privacy/browser_block_ads", True
+        )
+        self._browser_light_mode = self._setting_bool(
+            "privacy/browser_light_mode", False
+        )
         stored_lang = str(self._settings.value("i18n/language", "") or "").strip()
         self._lang = detect_language(stored_lang)
         self._apply_layout_direction()
@@ -340,6 +346,8 @@ class Bridge(
             target.setNamingMode(self._naming_mode)
             target.setEngine(self._engine)
             target.setCustomCommand(self._custom_command)
+            target.setBrowserBlockAds(self._browser_block_ads)
+            target.setBrowserLightMode(self._browser_light_mode)
 
         # Restore only after every stats/state signal is connected.
         self._restore_queue_state()

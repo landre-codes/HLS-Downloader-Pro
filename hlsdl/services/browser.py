@@ -21,9 +21,11 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
+from urllib.parse import urlsplit
 
 from ..netpolicy import (
     UrlPolicyError,
@@ -75,6 +77,82 @@ _CONTENT_TYPE_KINDS = {
     "audio/webm": "audio",
     "audio/flac": "audio",
 }
+
+# Flags de inicialização: menos serviços de fundo/extensões e nenhum popup
+# de primeira execução. Não desativam JavaScript (os players precisam dele).
+_BROWSER_ARGS = (
+    "--autoplay-policy=no-user-gesture-required",
+    "--mute-audio",
+    "--disable-extensions",
+    "--disable-component-extensions-with-background-pages",
+    "--disable-default-apps",
+    "--disable-sync",
+    "--no-first-run",
+    "--disable-background-networking",
+    "--disable-features=Translate,OptimizationHints,MediaRouter",
+)
+
+# Bloqueio conservador de anúncios/rastreadores/popunders no fallback por
+# navegador. URLs de mídia reconhecidas nunca são bloqueadas.
+_AD_HOST_SUFFIXES = (
+    "doubleclick.net",
+    "googlesyndication.com",
+    "googleadservices.com",
+    "googletagmanager.com",
+    "googletagservices.com",
+    "google-analytics.com",
+    "analytics.google.com",
+    "adservice.google.com",
+    "2mdn.net",
+    "amazon-adsystem.com",
+    "adnxs.com",
+    "pubmatic.com",
+    "rubiconproject.com",
+    "openx.net",
+    "casalemedia.com",
+    "criteo.com",
+    "taboola.com",
+    "outbrain.com",
+    "revcontent.com",
+    "mgid.com",
+    "popads.net",
+    "popcash.net",
+    "propellerads.com",
+    "adsterra.com",
+    "exoclick.com",
+    "exosrv.com",
+    "juicyads.com",
+    "trafficjunky.net",
+    "hilltopads.net",
+    "adcash.com",
+    "bidvertiser.com",
+    "clickadu.com",
+    "onclckds.com",
+    "scorecardresearch.com",
+    "quantserve.com",
+    "hotjar.com",
+    "clarity.ms",
+    "mc.yandex.ru",
+    "adsrvr.org",
+    "adform.net",
+    "smartadserver.com",
+    "yieldmo.com",
+    "media.net",
+    "contextweb.com",
+    "sharethrough.com",
+    "teads.tv",
+    "spotxchange.com",
+    "springserve.com",
+    "innovid.com",
+    "moatads.com",
+    "adsafeprotected.com",
+)
+_AD_PATH_RE = re.compile(
+    r"(?:^|[/_.-])(?:ads?|adserver|advert|advertisement|popunder|prebid|"
+    r"pagead|gampad|ad_banner|banner_ad|sponsored)(?:[/_.-]|$)",
+    re.IGNORECASE,
+)
+_LIGHT_BLOCK_TYPES = ("image", "font", "stylesheet")
 
 _BAD_SCHEMES = (
     "data:", "blob:", "javascript:", "file:", "about:", "chrome:",
@@ -136,7 +214,12 @@ _AUTOPLAY_JS = """
 """
 
 _PUPPETEER_PROBE_JS = r"""
-const [url, exe, waitMs, timeoutMs, ua] = process.argv.slice(1);
+const [url, exe, waitMs, timeoutMs, ua, blockAdsFlag, lightFlag] = process.argv.slice(1);
+const blockAds = blockAdsFlag === '1' || blockAdsFlag === 'true';
+const lightMode = lightFlag === '1' || lightFlag === 'true';
+const AD_HOSTS = __AD_HOSTS__;
+const AD_PATH_RE = /(?:^|[/_.-])(?:ads?|adserver|advert|advertisement|popunder|prebid|pagead|gampad|ad_banner|banner_ad|sponsored)(?:[/_.-]|$)/i;
+const MEDIA_EXT_RE = /\.(?:m3u8|mpd|mp4|webm|mkv|mov|m4v|avi|flv|ts|3gp|ogv|mpg|mpeg|wmv|mp3|m4a|aac|ogg|oga|opus|wav|flac|wma)(?:$|[?#])/i;
 let puppeteer;
 try { puppeteer = require('puppeteer-core'); }
 catch (e) { puppeteer = require('puppeteer'); }
@@ -151,16 +234,34 @@ function hostIsLocal(host) {
   if (m && Number(m[1]) >= 16 && Number(m[1]) <= 31) return true;
   return false;
 }
+function isAdUrl(target) {
+  try {
+    if (!/^https?:\/\//i.test(target)) return false;
+    if (MEDIA_EXT_RE.test(target)) return false;
+    const parsed = new URL(target);
+    const host = (parsed.hostname || '').toLowerCase();
+    for (const suffix of AD_HOSTS) {
+      if (host === suffix || host.endsWith('.' + suffix)) return true;
+    }
+    return AD_PATH_RE.test(parsed.pathname || '');
+  } catch (e) { return false; }
+}
 (async () => {
   const browser = await puppeteer.launch({
     executablePath: exe,
     headless: true,
-    args: ['--autoplay-policy=no-user-gesture-required', '--mute-audio'],
+    args: ['--autoplay-policy=no-user-gesture-required', '--mute-audio',
+           '--disable-extensions', '--disable-component-extensions-with-background-pages',
+           '--disable-default-apps', '--disable-sync', '--no-first-run',
+           '--disable-background-networking',
+           '--disable-features=Translate,OptimizationHints,MediaRouter'],
   });
   try {
     const page = await browser.newPage();
     if (ua) await page.setUserAgent(ua);
     await page.setViewport({ width: 1280, height: 720 });
+    try { await page.setBypassServiceWorker(true); } catch (e) {}
+    try { page.on('popup', (popup) => { try { popup.close(); } catch (e) {} }); } catch (e) {}
     const urls = [];
     const typed = [];
     let initialLocal = false;
@@ -170,11 +271,20 @@ function hostIsLocal(host) {
       let target = '';
       try { target = req.url(); } catch (e) {}
       let allowed = /^https?:\/\//i.test(target);
-      if (allowed && target.length <= 4096) {
-        try {
-          const host = new URL(target).hostname;
-          if (!initialLocal && hostIsLocal(host)) allowed = false;
-        } catch (e) { allowed = false; }
+      if (allowed && target !== url) {
+        if (blockAds && isAdUrl(target)) allowed = false;
+        if (allowed && lightMode) {
+          try {
+            const rt = req.resourceType();
+            if (rt === 'image' || rt === 'font' || rt === 'stylesheet') allowed = false;
+          } catch (e) {}
+        }
+        if (allowed) {
+          try {
+            const host = new URL(target).hostname;
+            if (!initialLocal && hostIsLocal(host)) allowed = false;
+          } catch (e) { allowed = false; }
+        }
       }
       if (!allowed) {
         try { req.abort(); } catch (e) {}
@@ -263,6 +373,9 @@ function hostIsLocal(host) {
   process.exit(1);
 });
 """
+_PUPPETEER_PROBE_JS = _PUPPETEER_PROBE_JS.replace(
+    "__AD_HOSTS__", json.dumps(list(_AD_HOST_SUFFIXES))
+)
 
 
 # ----------------------------------------------------------- navegador do SO
@@ -445,6 +558,25 @@ def _typed_kind(content_type: object) -> str:
     return _CONTENT_TYPE_KINDS.get(ctype, "")
 
 
+def _is_ad_or_tracker(url: str) -> bool:
+    """True para URLs de anúncios/rastreadores/popunders conhecidos.
+
+    URLs de mídia reconhecidas têm prioridade e nunca são bloqueadas.
+    """
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return False
+    if parts.scheme not in ("http", "https"):
+        return False
+    if classify_media_url(url) is not None:
+        return False
+    host = (parts.hostname or "").lower()
+    if any(host == suffix or host.endswith("." + suffix) for suffix in _AD_HOST_SUFFIXES):
+        return True
+    return bool(_AD_PATH_RE.search(parts.path or ""))
+
+
 # ----------------------------------------------------- normalização/ranking
 def build_media_from_probe(
     probe: dict,
@@ -558,6 +690,8 @@ def _probe_playwright(
     timeout: float,
     wait_ms: int,
     allow_private: bool = False,
+    block_ads: bool = True,
+    light_mode: bool = False,
 ) -> dict | None:
     try:
         from playwright.sync_api import sync_playwright
@@ -594,12 +728,21 @@ def _probe_playwright(
             typed.append({"url": target, "content_type": ctype})
 
     def on_route(route) -> None:
+        request = getattr(route, "request", None)
         try:
-            target = str(route.request.url)
+            target = str(request.url)
         except Exception:
             target = ""
+        allowed = policy.allows(target)
+        if allowed and target != url:
+            if block_ads and _is_ad_or_tracker(target):
+                allowed = False
+            elif light_mode:
+                rtype = str(getattr(request, "resource_type", "") or "").lower()
+                if rtype in _LIGHT_BLOCK_TYPES:
+                    allowed = False
         try:
-            if policy.allows(target):
+            if allowed:
                 route.continue_()
             else:
                 route.abort()
@@ -611,18 +754,31 @@ def _probe_playwright(
             browser = playwright.chromium.launch(
                 executable_path=browser_path,
                 headless=True,
-                args=["--autoplay-policy=no-user-gesture-required", "--mute-audio"],
+                args=list(_BROWSER_ARGS),
             )
             try:
                 context = browser.new_context(
                     user_agent=user_agent or None,
                     viewport={"width": 1280, "height": 720},
+                    service_workers="block",
                 )
                 try:
                     context.route("**/*", on_route)
                 except Exception:
                     pass
                 page = context.new_page()
+
+                def on_new_page(new_page) -> None:
+                    try:
+                        if new_page is not page:
+                            new_page.close()
+                    except Exception:
+                        pass
+
+                try:
+                    context.on("page", on_new_page)
+                except Exception:
+                    pass
                 page.on("request", on_request)
                 page.on("response", on_response)
                 page.goto(url, wait_until="domcontentloaded", timeout=int(timeout * 1000))
@@ -672,6 +828,8 @@ def _probe_puppeteer(
     timeout: float,
     wait_ms: int,
     allow_private: bool = False,
+    block_ads: bool = True,
+    light_mode: bool = False,
 ) -> dict | None:
     node = node_executable()
     if not node:
@@ -679,6 +837,7 @@ def _probe_puppeteer(
     cmd = [
         node, "-e", _PUPPETEER_PROBE_JS,
         url, browser_path, str(wait_ms), str(int(timeout * 1000)), user_agent or "",
+        "1" if block_ads else "0", "1" if light_mode else "0",
     ]
     proc = None
     try:
@@ -749,6 +908,8 @@ def discover_with_browser(
     timeout: float = 20.0,
     wait_ms: int = 2500,
     allow_private: bool = False,
+    block_ads: bool = True,
+    light_mode: bool = False,
 ) -> ScrapedMedia | None:
     """Abre ``url`` no navegador do sistema e retorna a mídia encontrada."""
     try:
@@ -774,18 +935,18 @@ def discover_with_browser(
     if backend == "playwright":
         probe = _probe_playwright(
             url, browser_path, user_agent, timeout, wait_ms,
-            allow_private=allow_private,
+            allow_private=allow_private, block_ads=block_ads, light_mode=light_mode,
         )
         if not probe and _puppeteer_available():
             used = "puppeteer"
             probe = _probe_puppeteer(
                 url, browser_path, user_agent, timeout, wait_ms,
-                allow_private=allow_private,
+                allow_private=allow_private, block_ads=block_ads, light_mode=light_mode,
             )
     else:
         probe = _probe_puppeteer(
             url, browser_path, user_agent, timeout, wait_ms,
-            allow_private=allow_private,
+            allow_private=allow_private, block_ads=block_ads, light_mode=light_mode,
         )
     if not probe:
         return None

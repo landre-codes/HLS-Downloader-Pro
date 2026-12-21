@@ -490,6 +490,40 @@ import "../components"
                                 color: appRoot.theme.textSecondary
                                 wrapMode: Text.WordWrap
                             }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 12
+                                AppTipLabel {
+                                    text: strings.cfg_block_ads
+                                    tip: strings.cfg_block_ads_tip
+                                    Layout.fillWidth: true
+                                    font.pixelSize: 14
+                                    wrapMode: Text.WordWrap
+                                }
+                                AppSwitch {
+                                    objectName: "browserBlockAdsSwitch"
+                                    checked: bridge.browserBlockAds
+                                    Accessible.name: strings.cfg_block_ads
+                                    onToggled: bridge.setBrowserBlockAds(checked)
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 12
+                                AppTipLabel {
+                                    text: strings.cfg_light_mode
+                                    tip: strings.cfg_light_mode_tip
+                                    Layout.fillWidth: true
+                                    font.pixelSize: 14
+                                    wrapMode: Text.WordWrap
+                                }
+                                AppSwitch {
+                                    objectName: "browserLightModeSwitch"
+                                    checked: bridge.browserLightMode
+                                    Accessible.name: strings.cfg_light_mode
+                                    onToggled: bridge.setBrowserLightMode(checked)
+                                }
+                            }
                             Flow {
                                 Layout.fillWidth: true
                                 spacing: 8

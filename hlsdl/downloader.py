@@ -174,6 +174,8 @@ class DownloadWorker(QObject):
         naming_mode: str = "id",
         engine: str = DEFAULT_ENGINE,
         custom_command: str = "",
+        browser_block_ads: bool = True,
+        browser_light_mode: bool = False,
         translate: Callable[..., str] | None = None,
         catalog_path: str | None = None,
         parent: QObject | None = None,
@@ -195,6 +197,8 @@ class DownloadWorker(QObject):
         self.naming_mode = naming_mode if naming_mode in NAMING_MODES else "id"
         self.engine = get_engine(engine).key
         self.custom_command = (custom_command or "").strip()
+        self.browser_block_ads = bool(browser_block_ads)
+        self.browser_light_mode = bool(browser_light_mode)
         self.catalog_path = catalog_path
         self._t = translate or translator("pt")
         self._cancel = False
@@ -405,7 +409,12 @@ class DownloadWorker(QObject):
     def _discover_with_browser(self) -> ScrapedMedia | None:
         """Fallback final: renderiza a página no navegador do sistema."""
         try:
-            return discover_with_browser(self.url, user_agent=USER_AGENT)
+            return discover_with_browser(
+                self.url,
+                user_agent=USER_AGENT,
+                block_ads=self.browser_block_ads,
+                light_mode=self.browser_light_mode,
+            )
         except Exception:
             log.exception("fallback de navegador falhou")
             return None

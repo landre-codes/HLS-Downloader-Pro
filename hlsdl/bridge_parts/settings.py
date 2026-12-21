@@ -290,6 +290,36 @@ class SettingsMixin(BridgeSignals):
         self._save("privacy/log_level", name)
         self.logLevelChanged.emit(name)
 
+    @Property(bool, notify=browserBlockAdsChanged)
+    def browserBlockAds(self) -> bool:
+        return self._browser_block_ads
+
+    @Slot(bool)
+    def setBrowserBlockAds(self, enabled: bool) -> None:
+        enabled = bool(enabled)
+        if enabled == self._browser_block_ads:
+            return
+        self._browser_block_ads = enabled
+        self.manager.setBrowserBlockAds(enabled)
+        self.single_manager.setBrowserBlockAds(enabled)
+        self._save("privacy/browser_block_ads", enabled)
+        self.browserBlockAdsChanged.emit(enabled)
+
+    @Property(bool, notify=browserLightModeChanged)
+    def browserLightMode(self) -> bool:
+        return self._browser_light_mode
+
+    @Slot(bool)
+    def setBrowserLightMode(self, enabled: bool) -> None:
+        enabled = bool(enabled)
+        if enabled == self._browser_light_mode:
+            return
+        self._browser_light_mode = enabled
+        self.manager.setBrowserLightMode(enabled)
+        self.single_manager.setBrowserLightMode(enabled)
+        self._save("privacy/browser_light_mode", enabled)
+        self.browserLightModeChanged.emit(enabled)
+
     @Slot(bool, bool, bool, bool, bool, bool)
     def clearLocalData(
         self,

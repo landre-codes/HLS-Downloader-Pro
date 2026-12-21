@@ -209,6 +209,14 @@ def test_privacy_settings_and_dialog_wiring():
     assert "bridge.setLogLevel(currentValue)" in settings
     assert 'objectName: "clearLocalDataButton"' in settings
     assert "appRoot.openClearDataDialog()" in settings
+    assert 'objectName: "browserBlockAdsSwitch"' in settings
+    assert 'objectName: "browserLightModeSwitch"' in settings
+    assert "bridge.browserBlockAds" in settings
+    assert "bridge.setBrowserBlockAds(checked)" in settings
+    assert "bridge.browserLightMode" in settings
+    assert "bridge.setBrowserLightMode(checked)" in settings
+    for key in ("cfg_block_ads", "cfg_block_ads_tip", "cfg_light_mode", "cfg_light_mode_tip"):
+        assert f"strings.{key}" in settings, key
     assert "strings.cfg_privacy_title" in settings
     assert "strings.cfg_privacy_hint" in settings
     assert "strings.cfg_cookies_privacy" in settings
@@ -237,3 +245,86 @@ def test_privacy_settings_and_dialog_wiring():
     assert "ClearDataDialog {" in main
     assert 'objectName: "clearDataDialog"' in main
     assert "function openClearDataDialog()" in main
+
+
+def test_bridge_persists_browser_blocking_options(qapp, tmp_path, fake_deps):
+    settings = str(tmp_path / "s.ini")
+    bridge = Bridge(
+        QueueManager(DownloadModel([]), outdir="out"),
+        "out",
+        settings_path=settings,
+        deps=fake_deps,
+    )
+    assert bridge.browserBlockAds is True
+    assert bridge.browserLightMode is False
+    ads_changes: list[bool] = []
+    light_changes: list[bool] = []
+    bridge.browserBlockAdsChanged.connect(ads_changes.append)
+    bridge.browserLightModeChanged.connect(light_changes.append)
+    bridge.setBrowserBlockAds(False)
+    bridge.setBrowserLightMode(True)
+    assert bridge.browserBlockAds is False
+    assert bridge.browserLightMode is True
+    assert ads_changes == [False]
+    assert light_changes == [True]
+    assert bridge.manager._browser_block_ads is False
+    assert bridge.manager._browser_light_mode is True
+    assert bridge.single_manager._browser_block_ads is False
+    assert bridge.single_manager._browser_light_mode is True
+    # Idempotente.
+    bridge.setBrowserBlockAds(False)
+    assert ads_changes == [False]
+    restored = Bridge(
+        QueueManager(DownloadModel([]), outdir="out"),
+        "out",
+        settings_path=settings,
+        deps=fake_deps,
+    )
+    assert restored.browserBlockAds is False
+    assert restored.browserLightMode is True
+    assert restored.manager._browser_block_ads is False
+    assert restored.single_manager._browser_light_mode is True
+
+
+def test_worker_and_queue_forward_browser_blocking_options(qapp, tmp_path, monkeypatch):
+    from hlsdl.downloader import DownloadWorker
+    from tests.conftest import process_until
+
+    captured: dict = {}
+
+    def fake_discover(url, user_agent="", **kwargs):
+        captured.update(url=url, user_agent=user_agent, **kwargs)
+        return None
+
+    monkeypatch.setattr("hlsdl.downloader.discover_with_browser", fake_discover)
+    worker = DownloadWorker(
+        "https://site.example/v", str(tmp_path),
+        browser_block_ads=False, browser_light_mode=True,
+    )
+    assert worker._discover_with_browser() is None
+    assert captured["block_ads"] is False
+    assert captured["light_mode"] is True
+    assert captured["url"] == "https://site.example/v"
+
+    seen: dict = {}
+
+    class _Worker(DownloadWorker):
+        def __init__(self, **kwargs):
+            seen.update(kwargs)
+            super().__init__(**kwargs)
+
+        def run(self) -> None:  # type: ignore[override]
+            self.finished.emit()
+
+    manager = QueueManager(
+        DownloadModel([]), outdir=str(tmp_path / "out"), concurrency=1,
+        worker_factory=_Worker,
+    )
+    manager.setBrowserBlockAds(False)
+    manager.setBrowserLightMode(True)
+    manager.addText("https://site.example/1")
+    manager.start()
+    assert process_until(qapp, lambda: bool(seen), timeout=15)
+    manager.shutdown(timeout=3)
+    assert seen["browser_block_ads"] is False
+    assert seen["browser_light_mode"] is True

@@ -1,6 +1,6 @@
 # Termos de uso — HLS Downloader Pro
 
-**Versão 1.1 — 20/12/2026**
+**Versão 1.2 — 20/12/2026**
 
 Estes termos resumem as condições de uso do HLS Downloader Pro. Ao instalar,
 abrir ou usar o aplicativo, você declara que leu e aceita estas condições e o
